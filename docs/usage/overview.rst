@@ -42,8 +42,9 @@ A first example
   # per-frame radius of gyration (use rg.mean() for the ensemble average)
   rg = protein.get_radius_of_gyration()
 
-  # ensemble-average inter-residue distance map
-  dm = protein.get_distance_map()
+  # ensemble-average inter-residue distance map, and the standard
+  # deviation of each distance across frames
+  dm, dm_std = protein.get_distance_map()
 
 
 Core concepts
@@ -150,6 +151,11 @@ SOURSOP is organised into a small number of focused modules:
   natural input for BME / COPER reweighting against experimental HDX
   protection-factor data.
 
+* ``ped`` - a client for the `Protein Ensemble Database
+  <https://proteinensemble.org>`_: search it, look at entries, and load
+  an ensemble straight into an ``SSTrajectory`` (see
+  :doc:`../modules/ped`).
+
 * ``ssmutualinformation`` - dihedral mutual-information helpers
   (``calc_MI``) underpinning ``SSProtein.get_dihedral_mutual_information``,
   for quantifying correlated backbone/side-chain motions.
@@ -171,7 +177,8 @@ SOURSOP is organised into a small number of focused modules:
   rather than trajectories (e.g. the overlap concentration).
 
 * ``ssexceptions`` - ``SSException``, the single exception type every
-  user-facing SOURSOP error is raised as.
+  user-facing SOURSOP error is raised as, and ``SoursopWarning``, the
+  category of every warning SOURSOP emits.
 
 In addition, SOURSOP is designed to be extended via user-contributed
 plugins in ``soursop/plugins`` - see the :doc:`development` page.
@@ -201,3 +208,6 @@ Where to go next
 
 * :doc:`../modules/hdx` - HDX protection factors via the
   Best-Vendruscolo formula (per-residue, per-frame).
+
+* :doc:`../modules/ped` - finding and loading ensembles from the Protein
+  Ensemble Database.

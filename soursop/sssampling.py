@@ -61,7 +61,7 @@ def compute_joint_hellinger_distance(p, q):
     >>> import numpy as np
     >>> from soursop.sssampling import compute_joint_hellinger_distance
     >>> p = np.eye(2) / 2
-    >>> compute_joint_hellinger_distance(p, p)
+    >>> float(compute_joint_hellinger_distance(p, p))
     0.0
     """
     # Compute the Bhattacharyya coefficient
@@ -102,7 +102,7 @@ def hellinger_distance(p: np.ndarray, q: np.ndarray) -> np.ndarray:
     -------
     >>> import numpy as np
     >>> from soursop.sssampling import hellinger_distance
-    >>> hellinger_distance(np.array([0.5, 0.5]), np.array([0.5, 0.5]))
+    >>> float(hellinger_distance(np.array([0.5, 0.5]), np.array([0.5, 0.5])))
     0.0
     >>> # per-residue distances for an (n_residues, n_bins) PDF stack
     >>> pdf_a = np.full((10, 20), 1/20)
@@ -193,7 +193,7 @@ def rel_entropy(p: np.ndarray, q: np.ndarray) -> np.ndarray:
     -------
     >>> import numpy as np
     >>> from soursop.sssampling import rel_entropy
-    >>> rel_entropy(np.array([0.5, 0.5]), np.array([0.5, 0.5]))
+    >>> float(rel_entropy(np.array([0.5, 0.5]), np.array([0.5, 0.5])))
     0.0
     >>> round(float(rel_entropy(np.array([0.9, 0.1]), np.array([0.5, 0.5]))), 4)
     0.3681
@@ -835,7 +835,7 @@ class SamplingQuality:
         """Per-residue fractional helicity for every loaded trajectory and reference.
 
         Helicity is taken directly from
-        :meth:`SSProtein.get_secondary_structure_DSSP` (the helix column of
+        :meth:`SSProtein.get_secondary_structure_DSSP <soursop.ssprotein.SSProtein.get_secondary_structure_DSSP>` (the helix column of
         the DSSP summary). If no reference trajectories were supplied,
         the reference helicity is zeros — the precomputed EV polymer
         reference is dihedral-only and has no DSSP equivalent.
@@ -2015,7 +2015,7 @@ class PrecomputedDihedralInterface:
         within that bin's edges, so the resampled histogram reproduces the
         reference histogram (including the bins at -180 and 180) up to
         sampling noise. Draws come from ``self.rng``. Used at construction
-        time to populate :attr:`ref_phi_angles` and :attr:`ref_psi_angles`.
+        time to populate ``ref_phi_angles`` and ``ref_psi_angles``.
 
         Parameters
         ----------
@@ -2106,9 +2106,9 @@ class PrecomputedDihedralInterface:
         For each position ``i`` the phi distribution is that of residue
         ``i`` itself, in the context of residue ``i-1`` (the residue
         preceding the rotatable phi bond). The tables in
-        :data:`PHI_EV_ANGLES_DICT` are keyed first by the three-letter
+        ``ssdata.PHI_EV_ANGLES_DICT`` are keyed first by the three-letter
         code of residue ``i`` and second by the coarse-grained identity
-        of the preceding residue (via :data:`EV_RESIDUE_MAPPER`, which
+        of the preceding residue (via ``ssdata.EV_RESIDUE_MAPPER``, which
         collapses the 20 amino acids to ALA/LEU/PRO-like contexts). For
         position 0 we substitute alanine as the preceding context.
 

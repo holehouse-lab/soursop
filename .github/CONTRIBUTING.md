@@ -28,6 +28,8 @@ describes how to merge code changes into SOURSOP.
   will be visible on the PR page.
 * If you're providing a new feature, you must add test cases and documentation.
 * When the code is ready to go, make sure you run the test suite using pytest.
+  To check every supported Python version rather than just your own, run `tox -p`
+  (see the [development documentation](https://soursop.readthedocs.io/en/latest/usage/development.html)).
 * When you're ready to be considered for merging, check the "Ready to go"
   box on the PR page to let the SOURSOP devs know that the changes are complete.
   The code will not be merged until this box is checked, the continuous

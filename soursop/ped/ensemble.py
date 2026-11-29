@@ -19,6 +19,7 @@ import os
 import re
 import tarfile
 import tempfile
+import zlib
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, Union
 
@@ -85,6 +86,82 @@ def _resolve(
     return entry_id, ensemble
 
 
+def _single_pdb_from_tar(archive: bytes, label: str) -> bytes:
+    """Return the contents of the one PDB file inside a tar archive.
+
+    Parameters
+    ----------
+    archive : bytes
+        An uncompressed tar archive.
+    label : str
+        Identifier used in error messages.
+
+    Returns
+    -------
+    bytes
+        The contents of the archive's PDB file (itself possibly
+        gzip-compressed, if it is a ``.pdb.gz`` member).
+
+    Raises
+    ------
+    PEDError
+        If the archive cannot be read (e.g. it is truncated or corrupt), or
+        does not hold exactly one PDB file.
+    """
+    # a truncated or corrupt archive raises tarfile.TarError (or, for a
+    # member cut short, an OSError / EOFError), which used to escape as-is
+    try:
+        with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+            files = [m for m in tar.getmembers() if m.isfile()]
+            members = [
+                m for m in files if m.name.lower().endswith((".pdb", ".pdb.gz", ".ent"))
+            ]
+            if len(members) != 1:
+                raise _http.PEDError(
+                    f"{label}: expected one PDB file in the downloaded archive, "
+                    f"found {[m.name for m in files]}"
+                )
+            handle = tar.extractfile(members[0])
+            if handle is None:  # pragma: no cover - isfile() above
+                raise _http.PEDError(
+                    f"{label}: could not read {members[0].name} from the archive"
+                )
+            return handle.read()
+    except (tarfile.TarError, OSError, EOFError) as e:
+        raise _http.PEDError(
+            f"{label}: could not read the downloaded archive ({e})"
+        ) from None
+
+
+def _write_atomically(path: Path, payload: bytes) -> None:
+    """Write ``payload`` to ``path`` so that a partial file is never left behind.
+
+    The bytes go to a temporary file in the same directory, which is then
+    renamed over ``path``. Downloads are reused by later calls when the
+    file already exists, so an interrupted write must not leave a
+    truncated file under the final name.
+
+    Parameters
+    ----------
+    path : pathlib.Path
+        Destination file. Its directory is created if needed.
+    payload : bytes
+        The bytes to write.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle, tmp_name = tempfile.mkstemp(
+        dir=path.parent, prefix=f".{path.name}.", suffix=".tmp"
+    )
+    try:
+        with os.fdopen(handle, "wb") as out:
+            out.write(payload)
+        os.replace(tmp_name, path)
+    except BaseException:
+        if os.path.exists(tmp_name):
+            os.remove(tmp_name)
+        raise
+
+
 def _extract_pdb(payload: bytes, label: str) -> bytes:
     """Return the PDB text inside a downloaded ``ensemble-pdb`` payload.
 
@@ -107,36 +184,23 @@ def _extract_pdb(payload: bytes, label: str) -> bytes:
     Raises
     ------
     PEDError
-        If the payload is not a PDB file, is mmCIF, or is an archive that
-        does not hold exactly one PDB file.
+        If the payload is not a PDB file, is mmCIF, cannot be decompressed,
+        or is an archive that is unreadable or does not hold exactly one PDB
+        file.
     """
     data = payload
     if data[:2] == b"\x1f\x8b":
+        # a corrupt compressed stream raises zlib.error, which is not an
+        # OSError and used to escape as a bare zlib error
         try:
             data = gzip.decompress(data)
-        except (OSError, EOFError) as e:
+        except (OSError, EOFError, zlib.error) as e:
             raise _http.PEDError(
                 f"{label}: could not decompress the download ({e})"
             ) from None
 
     if len(data) > 262 and data[257:262] == b"ustar":
-        with tarfile.open(fileobj=io.BytesIO(data)) as tar:
-            members = [
-                m
-                for m in tar.getmembers()
-                if m.isfile() and m.name.lower().endswith((".pdb", ".pdb.gz", ".ent"))
-            ]
-            if len(members) != 1:
-                names = [m.name for m in tar.getmembers() if m.isfile()]
-                raise _http.PEDError(
-                    f"{label}: expected one PDB file in the downloaded archive, found {names}"
-                )
-            handle = tar.extractfile(members[0])
-            if handle is None:  # pragma: no cover - isfile() above
-                raise _http.PEDError(
-                    f"{label}: could not read {members[0].name} from the archive"
-                )
-            return _extract_pdb(handle.read(), label)
+        return _extract_pdb(_single_pdb_from_tar(data, label), label)
 
     if data.lstrip()[:5] == b"data_":
         raise _http.PEDError(
@@ -187,8 +251,9 @@ def download_ensemble(
     Raises
     ------
     PEDError
-        If the ensemble does not exist, PED cannot be reached, or the
-        download is not a PDB file.
+        If the ensemble does not exist, PED cannot be reached, the
+        connection drops part-way through the download, or the download
+        cannot be unpacked or is not a PDB file.
     SSException
         If the identifier is malformed or ambiguous.
 
@@ -210,18 +275,9 @@ def download_ensemble(
     )
     pdb = _extract_pdb(payload, label)
 
-    folder.mkdir(parents=True, exist_ok=True)
-    # write to a temporary file first so an interrupted download never
-    # leaves a truncated PDB behind that a later call would reuse
-    handle, tmp_name = tempfile.mkstemp(dir=folder, prefix=f".{label}.", suffix=".tmp")
-    try:
-        with os.fdopen(handle, "wb") as out:
-            out.write(pdb)
-        os.replace(tmp_name, path)
-    except BaseException:
-        if os.path.exists(tmp_name):
-            os.remove(tmp_name)
-        raise
+    # written atomically so an interrupted download never leaves a truncated
+    # PDB behind that a later call would reuse
+    _write_atomically(path, pdb)
     return str(path)
 
 
@@ -265,8 +321,9 @@ def load_ensemble(
     Raises
     ------
     PEDError
-        If the ensemble does not exist, PED cannot be reached, or the
-        download is not a PDB file.
+        If the ensemble does not exist, PED cannot be reached, the
+        connection drops part-way through the download, or the download
+        cannot be unpacked or is not a PDB file.
     SSException
         If the identifier is malformed or ambiguous.
 
@@ -392,8 +449,8 @@ def get_ensemble_asset(
 def _parse_weights(payload: bytes, label: str) -> np.ndarray:
     """Per-conformer weights from PED's ``weights`` asset.
 
-    Accepts JSON (a list of numbers, a list of records with a ``weight``
-    field, or an object with a ``weights`` list) or delimited text with the
+    Accepts JSON (a list of numbers, a single number, a list of records with
+    a ``weight`` field, or an object with a ``weights`` list) or delimited text with the
     weight in the last column of each line (comment and header lines are
     skipped).
     """
@@ -407,6 +464,10 @@ def _parse_weights(payload: bytes, label: str) -> np.ndarray:
     if data is not None:
         if isinstance(data, dict):
             data = data.get("weights", data.get("result"))
+        # a one-conformer ensemble's weights are a single number, which is
+        # valid JSON on its own and used to be reported as "no weights"
+        if isinstance(data, (int, float)) and not isinstance(data, bool):
+            data = [data]
         if isinstance(data, list):
             for item in data:
                 value = item.get("weight") if isinstance(item, dict) else item
@@ -472,7 +533,10 @@ def get_ensemble_weights(
     Raises
     ------
     PEDError
-        If PED cannot be reached, or returns weights that cannot be read.
+        If PED cannot be reached, or returns weights that cannot be read,
+        are negative or non-finite, or (with ``normalise=True``) sum to zero.
+    SSException
+        If the identifier is malformed or ambiguous.
 
     Example
     -------
@@ -540,6 +604,14 @@ def download_all_data(
         If ``response_format`` is not recognised.
     PEDError
         If the ensemble does not exist or PED cannot be reached.
+
+    Notes
+    -----
+    If the archive already exists in ``directory`` it is reused rather than
+    downloaded again, unless ``overwrite=True``. The archive is saved as PED
+    sends it (its contents are not checked), and is written to a temporary
+    file first, so an interrupted download never leaves a partial archive
+    behind.
     """
     if response_format not in ("json", "csv"):
         raise SSException(
@@ -555,6 +627,8 @@ def download_all_data(
         {"response_format": response_format},
         timeout=timeout,
     )
-    folder.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(payload)
+    # written atomically, as in download_ensemble: the archive is reused by
+    # later calls, and a plain write that was interrupted used to leave a
+    # truncated archive behind under the final name
+    _write_atomically(path, payload)
     return str(path)

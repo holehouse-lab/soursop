@@ -256,6 +256,21 @@ or run just a single module, e.g.:
 The full suite can take several minutes because of the regression
 tests.
 
+That tests the Python you're running. To run the suite on every
+supported Python version (3.9 to 3.14), each in its own clean
+environment, use `tox <https://tox.wiki/>`_ from a source checkout:
+
+.. code-block:: bash
+
+   pip install tox        # or: uv pip install tox
+
+   tox -p                 # every version, side by side
+   tox -e py312           # or just one
+
+Versions you don't have installed are skipped. See
+:ref:`the development page <testing-across-python-versions>` for the
+details.
+
 
 Dependencies
 ----------------------

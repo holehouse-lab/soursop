@@ -132,6 +132,10 @@ def _weighted_average(weights: np.ndarray, calculated_values) -> np.ndarray:
     reshaped to ``(n_frames, 1)``; previously such input broadcast to an
     ``(n_frames, n_frames)`` array and was returned essentially unchanged.
 
+    Frames with zero weight are left out of the sum, so a non-finite value on
+    a frame the fit excluded (e.g. one with zero prior weight) does not turn
+    the average into ``nan``. Prior to 2.0.8 it did.
+
     Parameters
     ----------
     weights : numpy.ndarray
@@ -161,6 +165,15 @@ def _weighted_average(weights: np.ndarray, calculated_values) -> np.ndarray:
             f"({calculated_values.shape[0]}) must match the fitted "
             f"ensemble ({weights.shape[0]})"
         )
+    # A frame with zero weight contributes nothing whatever its value, but
+    # 0 * nan is nan. The reweighters accept non-finite values on frames with
+    # zero prior weight (which always end with zero weight), so leaving those
+    # frames in the sum turned every prediction into nan.
+    contributing = weights > 0
+    if not np.all(contributing):
+        weights = weights[contributing]
+        calculated_values = calculated_values[contributing]
+
     w = weights.reshape((-1,) + (1,) * (calculated_values.ndim - 1))
     return np.sum(w * calculated_values, axis=0)
 
@@ -363,7 +376,10 @@ class BMEResult:
         calculated_values : numpy.ndarray
             Per-frame observable values, shape ``(n_frames, ...)``. A 1D
             array of shape ``(n_frames,)`` is treated as a single observable.
-            ``n_frames`` must match the fitted ensemble.
+            ``n_frames`` must match the fitted ensemble. Frames with zero
+            weight are left out of the sum, so a non-finite value on a frame
+            with zero prior weight does not turn the average into ``nan``
+            (prior to 2.0.8 it did).
 
         Returns
         -------
@@ -623,7 +639,8 @@ def theta_scan(
     initial_weights : numpy.ndarray, optional
         Prior weights. Uniform if None.
     method : str, optional
-        Knee-selection method (see :func:`find_optimal_theta`).
+        Knee-selection method (see
+        :func:`~soursop.ssutils.find_optimal_theta`).
     verbose : bool, optional
         Print per-theta progress. Default False.
     fit_kwargs : dict, optional
@@ -744,7 +761,8 @@ class BME:
     Raises
     ------
     SSException
-        If inputs are malformed (see :func:`_validate_inputs`).
+        If inputs are malformed
+        (see :func:`soursop.ssutils.validate_reweighting_inputs`).
     """
 
     def __init__(
@@ -1158,7 +1176,8 @@ class iBME:
     Raises
     ------
     SSException
-        If inputs are malformed (see :func:`_validate_inputs`).
+        If inputs are malformed
+        (see :func:`soursop.ssutils.validate_reweighting_inputs`).
     """
 
     def __init__(
@@ -1604,7 +1623,10 @@ class BMECustomResult:
         calculated_values : numpy.ndarray
             Per-frame values, shape ``(n_frames, ...)``; a 1D array of
             shape ``(n_frames,)`` is treated as a single observable.
-            ``n_frames`` must match the fitted ensemble.
+            ``n_frames`` must match the fitted ensemble. Frames with zero
+            weight are left out of the sum, so a non-finite value on a frame
+            with zero prior weight does not turn the average into ``nan``
+            (prior to 2.0.8 it did).
 
         Returns
         -------

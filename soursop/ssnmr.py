@@ -140,9 +140,11 @@ def compute_random_coil_chemical_shifts(
     Raises
     ------
     soursop.ssexceptions.SSException
-        If ``temperature`` is outside 0-100 C, if ``pH`` is outside
-        0-14, or if ``use_perdeuteration`` is requested for a sequence
-        containing phosphorylated residues.
+        If ``temperature`` is outside 0-100 C or ``pH`` is outside 0-14
+        (``nan`` included), if the sequence has unbalanced parentheses, or
+        if ``use_perdeuteration`` is requested for a sequence containing
+        phosphorylated residues. Characters that are not residue codes are
+        skipped with a ``SoursopWarning`` rather than raising.
 
     Example
     -------
@@ -2109,7 +2111,7 @@ def karplus(angle, A, B, C, phi0=0.0):
     Examples
     --------
     >>> from soursop.ssnmr import karplus, KARPLUS_HN_HA_COEFFICIENTS
-    >>> round(karplus(60.0, **KARPLUS_HN_HA_COEFFICIENTS["Bax2007"]), 3)
+    >>> round(float(karplus(60.0, **KARPLUS_HN_HA_COEFFICIENTS["Bax2007"])), 3)
     7.37
     >>> import numpy as np
     >>> phi = np.array([-60.0, 60.0, 180.0])

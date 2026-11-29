@@ -50,7 +50,7 @@ Two reweighters are provided:
     already on the same scale as the experimental values. Per-data-type
     chi-squared constraints (``chi^2_alpha <= limit`` for each group, as
     in the paper's RDC + J-coupling fits) are supported via the
-    :attr:`~soursop.ssutils.ExperimentalObservable.group` field.
+    ``group`` field.
 
 ``iCOPER``
     Iterative COPER. At every iteration a (weighted) linear regression of
@@ -396,7 +396,10 @@ class COPERResult:
         calculated_values : numpy.ndarray
             Per-frame observable values, shape ``(n_frames, ...)``. A 1D
             array of shape ``(n_frames,)`` is treated as a single observable.
-            ``n_frames`` must match the fitted ensemble.
+            ``n_frames`` must match the fitted ensemble. Frames with zero
+            weight are left out of the sum, so a non-finite value on a frame
+            with zero prior weight does not turn the average into ``nan``
+            (prior to 2.0.8 it did).
 
         Returns
         -------
@@ -422,7 +425,17 @@ class COPERResult:
                 f"({calculated_values.shape[0]}) must match the fitted "
                 f"ensemble ({self.weights.shape[0]})"
             )
-        w = self.weights.reshape((-1,) + (1,) * (calculated_values.ndim - 1))
+        # A frame with zero weight contributes nothing whatever its value,
+        # but 0 * nan is nan. COPER accepts non-finite values on frames with
+        # zero prior weight (which are pinned at weight 0), so leaving those
+        # frames in the sum turned every prediction into nan.
+        weights = self.weights
+        contributing = weights > 0
+        if not np.all(contributing):
+            weights = weights[contributing]
+            calculated_values = calculated_values[contributing]
+
+        w = weights.reshape((-1,) + (1,) * (calculated_values.ndim - 1))
         return np.sum(w * calculated_values, axis=0)
 
     def diagnostics(self, warn_threshold: float = 0.5) -> dict:
@@ -809,7 +822,7 @@ class COPER:
     ----------
     observables : list of ExperimentalObservable
         Experimental observables to fit against. Observables sharing the
-        same :attr:`~soursop.ssutils.ExperimentalObservable.group` label
+        same ``group`` label
         contribute to a single chi-squared term ``chi^2_alpha``;
         observables without a group are pooled into one default group.
     calculated_values : numpy.ndarray

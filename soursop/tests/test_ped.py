@@ -12,6 +12,7 @@ environment variable ``SOURSOP_PED_LIVE=1`` is set.
 
 import copy
 import gzip
+import http.client
 import io
 import json
 import os
@@ -509,6 +510,96 @@ class TestWeightsAndAssets:
         path = ped.download_all_data("PED00001e001", directory=tmp_path)
         assert path.endswith("PED00001e001_all_data.tar.gz")
         assert fake_ped.requests[-1][1]["response_format"] == "json"
+
+
+# ------------------------------------------------------------------------------
+# failures that used to escape as something other than a PEDError (2.0.8)
+# ------------------------------------------------------------------------------
+class TestFailureHandling:
+    def test_dropped_connection_raises_ped_error(self, monkeypatch):
+        # a connection lost part-way through the body raises
+        # http.client.IncompleteRead, which is not an OSError and used to
+        # escape as-is
+        class DroppedResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc_info):
+                return False
+
+            def read(self):
+                raise http.client.IncompleteRead(b"ATOM", 1000)
+
+        monkeypatch.setattr(
+            _http.urllib.request, "urlopen", lambda request, timeout: DroppedResponse()
+        )
+        with pytest.raises(ped.PEDError, match="Could not reach PED") as info:
+            ped.get_entry("PED00001")
+        assert info.value.status is None
+
+    def test_corrupt_gzip_raises_ped_error(self, fake_ped, ensemble_pdb, tmp_path):
+        # a damaged compressed stream raises zlib.error, which is not an OSError
+        payload = bytearray(gzip.compress(ensemble_pdb))
+        middle = len(payload) // 2
+        payload[middle : middle + 16] = b"\xff" * 16
+        fake_ped.pdb_payload = bytes(payload)
+        with pytest.raises(ped.PEDError, match="could not decompress"):
+            ped.download_ensemble("PED00001e001", directory=tmp_path)
+        assert list(tmp_path.iterdir()) == []
+
+    def test_truncated_tar_raises_ped_error(self, fake_ped, ensemble_pdb, tmp_path):
+        buffer = io.BytesIO()
+        with tarfile.open(fileobj=buffer, mode="w") as tar:
+            info = tarfile.TarInfo("ensemble.pdb")
+            info.size = len(ensemble_pdb)
+            tar.addfile(info, io.BytesIO(ensemble_pdb))
+        # the header block and a little of the PDB file, then nothing
+        fake_ped.pdb_payload = buffer.getvalue()[:700]
+        with pytest.raises(ped.PEDError, match="could not read the downloaded archive"):
+            ped.download_ensemble("PED00001e001", directory=tmp_path)
+        assert list(tmp_path.iterdir()) == []
+
+    def test_interrupted_all_data_download_leaves_no_file(
+        self, fake_ped, tmp_path, monkeypatch
+    ):
+        # download_all_data reuses an existing archive, so a write that is
+        # interrupted must not leave a truncated one under the final name
+        # (it used to be written in place)
+        real_open = io.open
+
+        class FailsMidWrite:
+            def __init__(self, handle):
+                self.handle = handle
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc_info):
+                self.handle.close()
+                return False
+
+            def write(self, data):
+                self.handle.write(data[: len(data) // 2])
+                raise OSError("disk full")
+
+        def failing_open(*args, **kwargs):
+            return FailsMidWrite(real_open(*args, **kwargs))
+
+        with monkeypatch.context() as patch:
+            patch.setattr(io, "open", failing_open)
+            with pytest.raises(OSError, match="disk full"):
+                ped.download_all_data("PED00001e001", directory=tmp_path)
+        assert list(tmp_path.iterdir()) == []
+
+        # and the next call downloads it properly rather than reusing a stub
+        path = ped.download_all_data("PED00001e001", directory=tmp_path)
+        assert open(path, "rb").read() == b"\x1f\x8bfake-archive"
+
+    @pytest.mark.parametrize("payload", [b"1.0", b"1.0\n", b"2"])
+    def test_single_conformer_weights(self, fake_ped, payload):
+        # a lone number is valid JSON and used to be reported as "no weights"
+        fake_ped.weights_payload = payload
+        np.testing.assert_allclose(ped.get_ensemble_weights("PED00001e001"), [1.0])
 
 
 # ------------------------------------------------------------------------------

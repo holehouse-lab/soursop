@@ -43,8 +43,35 @@ except Exception:  # pragma: no cover - defensive fallback
 
 
 def get_data(path):
+    """Full path to a file or directory bundled in ``soursop/data``.
+
+    Parameters
+    ----------
+    path : str
+        Path relative to the package's ``data`` directory, e.g.
+        ``"test_data"`` or ``"cg/mpipi-sigma.csv"``.
+
+    Returns
+    -------
+    str
+        The absolute path. It is not checked for existence.
+
+    Example
+    -------
+    >>> import os, soursop
+    >>> os.path.isdir(soursop.get_data("test_data"))
+    True
+    """
     return os.path.join(_ROOT, "data", path)
 
 
 def get_version():
+    """The SOURSOP version and git revision as a single string.
+
+    Returns
+    -------
+    str
+        ``"<version> - <git revision>"``. The revision is ``"unknown"`` for
+        a tagged release, which records none in its version string.
+    """
     return "%s - %s" % (str(__version__), str(__git_revision__))

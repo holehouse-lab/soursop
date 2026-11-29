@@ -33,19 +33,23 @@ except ModuleNotFoundError:
 #
 def get_protein_net_charge(ssprotein_obj):
     """
-    Returns the net charge of the protein
+    Returns the net charge per residue (NCPR) of the protein.
+
+    Despite the function's name this is the net charge divided by the
+    number of residues, as computed by ``sparrow.Protein.NCPR`` (the same
+    value as ``SparrowProtein(ssprotein_obj).NCPR``), not the total charge.
 
     Parameters
-    ----------------
-    soursop.ssprotein.SSProtein ssprotein_obj
+    ----------
+    ssprotein_obj : soursop.ssprotein.SSProtein
         A passed SSProtein object
 
     Returns
-    ----------
+    -------
     float
         Returns the net charge per residue associated with the
-        passed sequence (only works for the 20 standard amino
-        acids).
+        passed sequence, with any ACE/NME caps removed (only works for
+        the 20 standard amino acids).
     """
 
     # get sequence
@@ -66,18 +70,13 @@ def get_protein_net_charge(ssprotein_obj):
 class SparrowProtein:
     def __init__(self, ssprotein_obj):
         """
-        Returns an interface into the
+        Builds an interface into a ``sparrow.Protein`` object for the
+        sequence of the passed protein (with any ACE/NME caps removed).
 
         Parameters
-        ----------------
-        soursop.ssprotein.SSProtein ssprotein_obj
-            A passed SSProtein object
-
-        Returns
         ----------
-        SparrowProtein object
-
-
+        ssprotein_obj : soursop.ssprotein.SSProtein
+            A passed SSProtein object
         """
 
         # get sequence
@@ -91,4 +90,10 @@ class SparrowProtein:
 
     @property
     def NCPR(self):
+        """Net charge per residue of the sequence, from ``sparrow``.
+
+        Returns
+        -------
+        float
+        """
         return self.protein.NCPR

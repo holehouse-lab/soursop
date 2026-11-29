@@ -24,7 +24,7 @@ Corrections applied include:
 * **pH** — charged-state populations for Asp, Glu, His, and phosphorylated residues (pSer, pThr, pTyr) are accounted for via fractional deprotonation at the given pH.
 * **Perdeuteration** — optional corrections for fully deuterated protein samples.
 
-**Supported residue types.** All 20 canonical amino acids are supported, along with three phosphorylated residues: phosphoserine (``pSer`` / ``SEP`` / ``PS``), phosphothreonine (``pThr`` / ``PTHR`` / ``PT``), and phosphotyrosine (``pTyr`` / ``PTYR`` / ``PY``). Multi-letter codes must be written **in parentheses**, e.g. ``"AS(SEP)GA"`` or ``"AS(pSer)GA"``; single letters are case-insensitive, so inline notation such as ``"ApSGA"`` would be read as A-P-S-G-A (a proline), and SOURSOP warns if it sees it. Phosphorylated residues cannot be combined with the perdeuteration corrections.
+**Supported residue types.** All 20 canonical amino acids are supported, along with three phosphorylated residues: phosphoserine (``pSer`` / ``SEP`` / ``PS``), phosphothreonine (``pThr`` / ``TPO`` / ``PT``), and phosphotyrosine (``pTyr`` / ``PTR`` / ``PY``). Multi-letter codes must be written **in parentheses**, e.g. ``"AS(SEP)GA"`` or ``"AS(pSer)GA"``; single letters are case-insensitive, so inline notation such as ``"ApSGA"`` would be read as A-P-S-G-A (a proline), and SOURSOP warns if it sees it. Phosphorylated residues cannot be combined with the perdeuteration corrections.
 
 **Output format.** The function returns a list of per-residue dictionaries, one per position (excluding the two terminal padding residues), each containing keys ``Res``, ``Index``, ``CA``, ``CB``, ``CO``, ``N``, ``HN``, and ``HA``. Glycine lacks a Cβ (``CB`` is ``"**.***"``) and proline lacks a backbone amide (``N`` is ``"***.***"`` and ``HN`` is ``"*.***"``). Shifts are returned as floats or three-decimal-place strings depending on the ``asFloat`` flag.
 
@@ -182,3 +182,8 @@ Two helpers cover the typical workflow:
 .. autofunction:: compute_J3_HN_HA
 .. autofunction:: compute_NOE_distances
 .. autofunction:: noe_ensemble_average
+
+.. autodata:: KARPLUS_HN_HA_COEFFICIENTS
+.. autodata:: KARPLUS_HN_HA_UNCERTAINTIES
+.. autodata:: KARPLUS_HN_HA_DEFAULT_MODEL
+.. autodata:: DEFAULT_NOE_POWER

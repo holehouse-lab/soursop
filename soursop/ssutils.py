@@ -156,7 +156,7 @@ def set_numpy_threads(num_threads):
     or OpenBLAS library in the active environment elsewhere).
 
     Some BLAS backends (notably Apple's Accelerate framework) do not expose
-    a thread-control API and will raise :class:`SSException` here.
+    a thread-control API and will raise :class:`~soursop.ssexceptions.SSException` here.
 
     Parameters
     ----------
@@ -235,7 +235,7 @@ def set_numpy_threads(num_threads):
 
 
 def validate_keyword_option(keyword, allowed_vals, keyword_name, error_message=None):
-    """Raise :class:`SSException` unless ``keyword`` is one of the allowed values.
+    """Raise :class:`~soursop.ssexceptions.SSException` unless ``keyword`` is one of the allowed values.
 
     Used throughout SOURSOP to validate ``mode`` / ``scheme`` / similar
     string options at the top of public methods. If ``error_message`` is
@@ -350,7 +350,7 @@ def validate_weights(weights, n_frames, stride=1, etol=1e-7):
     is passed straight through, so a default of ``weights=False`` is a
     strict no-op.
 
-    Validation (each failure raises :class:`SSException`):
+    Validation (each failure raises :class:`~soursop.ssexceptions.SSException`):
 
     1. ``False`` / ``None`` -> returned unchanged (no-op).
     2. castable to a 1-D ``numpy.float64`` array.
@@ -489,7 +489,7 @@ def weighted_mean(x, weights, axis=0):
     Example
     -------
     >>> import numpy as np
-    >>> weighted_mean(np.array([1.0, 3.0]), np.array([0.25, 0.75]))
+    >>> float(weighted_mean(np.array([1.0, 3.0]), np.array([0.25, 0.75])))
     2.5
     """
     return numpy.average(x, axis=axis, weights=weights)
@@ -989,8 +989,12 @@ def validate_reweighting_inputs(observables, calculated_values, initial_weights)
         Experimental observables (non-empty).
     calculated_values : numpy.ndarray
         Per-frame calculated values, shape ``(n_frames, n_observables)``.
+        Must be finite on every frame with non-zero prior weight; frames
+        whose prior weight is zero never contribute, so their values are
+        not checked and may be non-finite.
     initial_weights : numpy.ndarray or None
-        Optional prior weights, one per frame.
+        Optional prior weights, one per frame: a 1D array of finite,
+        non-negative values that are not all zero (they need not sum to 1).
 
     Raises
     ------
@@ -1273,7 +1277,7 @@ def kabsch_rmsd(P, Q):
 
     Example
     -------
-    >>> float(kabsch_rmsd(ideal_helix_ca(5), ideal_helix_ca(5)))
+    >>> round(float(kabsch_rmsd(ideal_helix_ca(5), ideal_helix_ca(5))), 6)
     0.0
     """
 

@@ -27,9 +27,10 @@ SOURSOP was originally developed by Jared Lalmansingh in the [Pappu lab](https:/
 - **Secondary structure** — per-frame DSSP assignments and BBSEG backbone-torsion classification.
 - **Solvent accessibility** — per-residue, regional, and site-level SASA, with a dedicated path for one-bead-per-residue coarse-grained ensembles that uses the force field's own per-residue bead sizes (Mpipi, HPS, KH and friends) rather than atomic van der Waals radii.
 - **NMR observables** — random-coil chemical shifts, ³J(HN, Hα) scalar couplings, NOE distances (`ssnmr`), and paramagnetic relaxation enhancement (`sspre`), computed by default with a coarse-grained spin-label cloud model (calibrated against DEER-PREdict) that works on all-atom and coarse-grained trajectories alike.
-- **Ensemble reweighting** — a consistent, deterministic per-frame `weights` system across the package, with Bayesian Maximum Entropy (`ssbme`: BME / iBME/ BMECustom) and Convex Optimization for Ensemble Reweighting (`sscoper`: COPER / iCOPER) for reweighting ensembles against experimental data.
+- **Ensemble reweighting** — a consistent, deterministic per-frame `weights` system across the package, with Bayesian Maximum Entropy (`ssbme`: BME / iBME / BMECustom) and Convex Optimization for Ensemble Reweighting (`sscoper`: COPER / iCOPER) for reweighting ensembles against experimental data.
 - **HDX protection factors** — Best–Vendruscolo ln(P) predictions (`sshdx`).
-- **Sampling diagnostics** — convergence assessment of disordered-proteinensembles via PENGUIN (`sssampling`).
+- **Sampling diagnostics** — convergence assessment of disordered-protein ensembles via PENGUIN (`sssampling`).
+- **Public ensembles** — search the [Protein Ensemble Database](https://proteinensemble.org) and load its ensembles straight into SOURSOP (`soursop.ped`).
 - **Multiple resolutions** — all-atom and one-bead-per-residue coarse-grained trajectories, with automatic detection.
 
 ## Installation
@@ -74,8 +75,8 @@ protein = traj.proteinTrajectoryList[0]
 rg  = np.mean(protein.get_radius_of_gyration())
 ree = np.mean(protein.get_end_to_end_distance())
 
-# ensemble-average inter-residue distance map
-dmap = protein.get_distance_map()
+# ensemble-average inter-residue distance map (and its standard deviation)
+dmap, dmap_std = protein.get_distance_map()
 
 print(f"Rg  = {rg:.2f} Å")
 print(f"Ree = {ree:.2f} Å")
@@ -98,6 +99,7 @@ two new modules for deriving frame weights from experimental data (`ssbme`: BME 
 * **2.0.4** adds first-class SASA support for one-bead-per-residue coarse-grained models, computed against each model's own bead sizes — a breaking change, in that SASA on a coarse-grained chain now requires the force field to be named (e.g.`forcefield='mpipi-gg'`) rather than silently treating every bead as a carbon atom. 
 * **2.0.5** and **2.0.6** are correctness and documentation releases that include a slew of minor updates and corrections. 
 * **2.0.7** is a TINY update so SOURSOP can read partially written XTC files.
+* **2.0.8** (in development) adds `soursop.ped`, a client for the Protein Ensemble Database, and fixes a handful of bugs (see the changelog).
 
 The full, versioned changelog is in [CHANGELOG.md](CHANGELOG.md).
 

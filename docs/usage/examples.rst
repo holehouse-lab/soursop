@@ -2,7 +2,7 @@
 Examples
 =========================================================
 
-This page walks through common IDP analysis workflows using SOURSOP, organized from basic trajectory loading through to advanced sampling-quality assessment. All examples assume you have a trajectory file (e.g. ``traj.xtc``) and a topology file (e.g. ``start.pdb``).
+This page walks through common IDP analysis workflows using SOURSOP, organized from basic trajectory loading through to sampling-quality assessment, reweighting against experiment, and loading public ensembles. All examples assume you have a trajectory file (e.g. ``traj.xtc``) and a topology file (e.g. ``start.pdb``).
 
 A larger collection of worked examples and Jupyter notebooks, including the analyses from the SOURSOP publication, can be found in the `supporting data repository <https://github.com/holehouse-lab/supportingdata/tree/master/2023/lalmansingh_2023>`_.
 
@@ -287,12 +287,12 @@ Other granularities are available via ``mode``: ``'atom'`` for per-atom SASA, ``
 
     protein.is_coarse_grained        # True for a one-bead-per-residue chain
 
-    # pass the model per call ...
-    mean_sasa = protein.get_all_SASA(mode='residue', forcefield='mpipi-gg')
+    # pass the model per call (per-frame array, as for an all-atom chain) ...
+    sasa = protein.get_all_SASA(mode='residue', forcefield='mpipi-gg')
 
     # ... or set it once
     protein.cg_forcefield = 'mpipi-gg'
-    mean_sasa = protein.get_all_SASA(mode='residue')
+    sasa = protein.get_all_SASA(mode='residue')
 
 Calling SASA on a coarse-grained chain without a force field raises an ``SSException`` rather than silently returning atomic-radius numbers. See :ref:`cg-sasa` for the list of supported models and the details.
 
@@ -523,7 +523,7 @@ When a simulated ensemble does not quite reproduce an experimental measurement, 
     print(f"Ree : {np.mean(e2e):.2f} ->  {np.average(e2e, weights=w):.2f} Å")
 
     # the weights are consistent across *every* SOURSOP observable
-    cmap_rew = protein.get_contact_map(weights=w)
+    cmap_rew, contact_order_rew = protein.get_contact_map(weights=w)
 
 **Letting the L-curve choose** :math:`\theta`. Rather than guessing the regularisation strength, scan it and pick the knee::
 
@@ -594,7 +594,7 @@ When a simulated ensemble does not quite reproduce an experimental measurement, 
         w = result.weights
         print(f"Rg  : {np.mean(rg):.2f}  ->  {np.average(rg,  weights=w):.2f} Å")
         print(f"Ree : {np.mean(e2e):.2f} ->  {np.average(e2e, weights=w):.2f} Å")
-        cmap_rew = protein.get_contact_map(weights=w)
+        cmap_rew, contact_order_rew = protein.get_contact_map(weights=w)
     else:
         print("Data infeasible: no reweighting reproduces them. "
               "Improve sampling / the force field, or loosen the limit.")
@@ -627,3 +627,35 @@ When a simulated ensemble does not quite reproduce an experimental measurement, 
     print(f"fitted offset = {result.offset:.4g}")
     if result.feasible:
         saxs_weights = result.weights
+
+
+12. Loading ensembles from the Protein Ensemble Database
+---------------------------------------------------------
+
+:doc:`soursop.ped <../modules/ped>` finds ensembles in the `Protein Ensemble Database (PED) <https://proteinensemble.org>`_ and loads them straight into SOURSOP, one frame per conformer. It needs an internet connection::
+
+    from soursop import ped
+
+    # search: entry identifiers, or one identifier per ensemble
+    ped.search("alpha-synuclein")
+    ped.search(uniprot="P37840", ensembles=True)
+
+    # what an entry holds
+    entry = ped.get_entry("PED00001")
+    print(entry.title)
+    print(entry.identifiers)     # e.g. ('PED00001e001', 'PED00001e002', ...)
+
+    # load one ensemble and analyse it like any other trajectory
+    traj = ped.load_ensemble("PED00001e001", cache_dir="ped_cache")
+    protein = traj.proteinTrajectoryList[0]
+    rg = protein.get_radius_of_gyration()
+
+Passing ``cache_dir`` keeps the downloaded PDB file, so each ensemble is only downloaded once. Some PED ensembles are *weighted* (their conformers are not equally likely); fetch the weights and pass them to any ``weights=`` argument::
+
+    w = ped.get_ensemble_weights("PED00001e001")     # None if unweighted
+    if w is None:
+        mean_rg = rg.mean()
+    else:
+        mean_rg = protein.get_radius_of_gyration(weights=w)
+
+Anything that goes wrong with PED (no such entry, no connection, an unreadable download) raises :class:`~soursop.ped.PEDError`, a subclass of ``SSException``.

@@ -135,7 +135,8 @@ def find_nearest(array, target):
     Example
     -------
     >>> import numpy as np
-    >>> find_nearest(np.array([0.0, 1.0, 2.0, 3.0]), 2.2)
+    >>> index, value = find_nearest(np.array([0.0, 1.0, 2.0, 3.0]), 2.2)
+    >>> int(index), float(value)
     (2, 2.0)
     """
     idx = (np.abs(array - target)).argmin()
@@ -171,7 +172,7 @@ def powermodel(X, nu, R0):
 
     Example
     -------
-    >>> powermodel(4, 0.5, 5.5)
+    >>> float(powermodel(4, 0.5, 5.5))
     11.0
     """
     return R0 * np.power(X, nu)
@@ -281,9 +282,9 @@ def find_trajectory_files(
 
     Walks ``root_dir`` recursively and collects paired trajectory and
     topology files for a set of replicate simulations. A directory is
-    treated as a replicate when its name ends in a digit in the range
-    ``[0, num_replicates]`` and it contains both a ``traj_name`` and a
-    ``top_name`` file. Results are grouped by parent-directory name and
+    treated as a replicate when its name ends in an integer in the range
+    ``[0, num_replicates]`` (so ``rep12`` is replicate 12) and it contains
+    both a ``traj_name`` and a ``top_name`` file. Results are grouped by parent-directory name and
     returned in natural-sorted order so replicate ordering is stable and
     human-intuitive (e.g. ``rep2`` before ``rep10``).
 
@@ -294,7 +295,7 @@ def find_trajectory_files(
 
     num_replicates : int
         Highest replicate index to gather; child directories whose name
-        ends in a digit in ``[0, num_replicates]`` are considered.
+        ends in an integer in ``[0, num_replicates]`` are considered.
 
     exclude_dirs : list or None, optional
         Directory names to prune from the walk. Pass ``None`` to search

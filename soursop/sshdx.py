@@ -146,7 +146,8 @@ def _backbone_nh_map(topology):
 
     Only residues with a genuine exchangeable backbone amide N-H are
     returned. Skipped are: proline (no amide H); capping groups
-    (``ACE``, ``NME``, ``NMA``, ``NH2``, ``FOR``); a free N-terminal
+    (``ACE``, ``NME``, ``NMA``, ``NAC``, ``NH2``, ``NHE``, ``FOR``, and any
+    other residue without a CA atom); a free N-terminal
     residue, whose N is an NH3+ group rather than an amide (identified
     as an N with no preceding residue that carries a backbone C - so a
     residue following an ACE cap is retained); residues with no backbone
@@ -333,7 +334,7 @@ def compute_Nc(
         Zero-based residue indices for which N_c is defined (the
         backbone-amide residues; proline, capping groups, a free
         N-terminal residue and any residue lacking a recognisable
-        backbone H are dropped - see :func:`_backbone_nh_map`).
+        backbone H are dropped).
     Nc : numpy.ndarray, shape (n_frames, n_res), int
         Per-frame, per-residue heavy-atom contact counts.
 

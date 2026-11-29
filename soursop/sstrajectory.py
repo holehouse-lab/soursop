@@ -28,6 +28,19 @@ from . import ssio
 
 from functools import partial, wraps
 from multiprocessing import Pool, cpu_count
+from typing import Optional, Tuple, Union
+
+# Layout of an XTC file holding a small system, used when recovering a file
+# whose final frame is incomplete. The XTC format only compresses coordinates
+# when a frame has more than nine atoms; smaller systems are written as plain
+# floats, so every frame is the same size: a 56-byte header (magic number,
+# atom count, step, time, 3x3 box and a second atom count; 4 bytes each)
+# followed by three 4-byte floats per atom. These are XTC_SHORT_HEADER_SIZE
+# and XTC_SHORT_BYTES_PER_ATOM in mdtraj/formats/xtc/xtc.pyx, and the
+# ``size <= 9`` branch of xdrfile_decompress_coord_float in GROMACS' xdrfile.c.
+XTC_MAX_ATOMS_UNCOMPRESSED = 9
+XTC_UNCOMPRESSED_HEADER_BYTES = 56
+XTC_UNCOMPRESSED_BYTES_PER_ATOM = 12
 
 
 def lazy_loading_single_protein_trajectory(func):
@@ -70,22 +83,193 @@ def _is_xtc(filename):
     ).lower().endswith(".xtc")
 
 
-def _load_xtc_dropping_incomplete_final_frame(xtc_filename, top_filename, error):
+def _try_read_one_xtc_frame(
+    xtc_file: "md.formats.XTCTrajectoryFile",
+) -> Optional[Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]]:
+    """Read the next frame of an open XTC file, or report that it cannot be read.
+
+    Parameters
+    ----------
+    xtc_file : mdtraj.formats.XTCTrajectoryFile
+        An XTC file open for reading, positioned at the start of a frame.
+
+    Returns
+    -------
+    tuple of numpy.ndarray or None
+        ``(xyz, time, step, box)`` as returned by
+        ``XTCTrajectoryFile.read(n_frames=1)``; each array has length 0 if
+        the file ended cleanly at this point. ``None`` if the data at this
+        point cannot be read as a frame.
+    """
+    try:
+        return xtc_file.read(n_frames=1)
+    except RuntimeError:
+        return None
+
+
+def _read_complete_frames_compressed_xtc(
+    xtc_path: str, error: Exception
+) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Read every complete frame of a compressed XTC file with an incomplete final frame.
+
+    mdtraj indexes an XTC file by walking from one frame header to the next,
+    and counts a frame as soon as its header is complete. A final frame can
+    therefore be incomplete in two ways, and both are handled here:
+
+    * its header is complete but its coordinates are cut short, so mdtraj
+      indexes the frame but cannot read it; or
+    * its header is itself cut short, so mdtraj does not index it at all.
+      Every indexed frame then reads fine, and the failure comes from the
+      bytes after the last indexed frame. mdtraj only stops indexing when
+      fewer bytes than a frame header are left, so this remainder is always
+      too short to hide a frame. Prior to 2.0.8 this case was not
+      recognised and the original error was re-raised.
+
+    Parameters
+    ----------
+    xtc_path : str
+        Path to the XTC file. Must hold more than
+        ``XTC_MAX_ATOMS_UNCOMPRESSED`` atoms per frame.
+    error : Exception
+        The error ``md.load`` raised, re-raised if the failure is not
+        confined to an incomplete final frame.
+
+    Returns
+    -------
+    tuple of numpy.ndarray
+        ``(xyz, time, box)`` for the complete frames: coordinates
+        ``(n_frames, n_atoms, 3)`` in nm, times ``(n_frames,)`` in ps and
+        box vectors ``(n_frames, 3, 3)`` in nm.
+
+    Raises
+    ------
+    Exception
+        ``error``, if an earlier frame cannot be read, if no frame is
+        complete, or if the file is not incomplete at all.
+    """
+    try:
+        with md.formats.XTCTrajectoryFile(xtc_path) as f:
+            n_indexed = len(f)
+
+            # every indexed frame except the last must read cleanly; a
+            # RuntimeError here means the damage is not at the end
+            leading = f.read(n_frames=n_indexed - 1) if n_indexed > 1 else None
+            if leading is not None and len(leading[0]) != n_indexed - 1:
+                raise error
+
+            last = _try_read_one_xtc_frame(f)
+            if last is not None:
+                # only reached when the last indexed frame is complete, so
+                # this looks at whatever follows it
+                remainder = _try_read_one_xtc_frame(f)
+    except RuntimeError:
+        raise error from None
+
+    # the last indexed frame has a complete header but truncated coordinates
+    if last is None:
+        if leading is None:
+            raise error
+        return leading[0], leading[1], leading[3]
+
+    # every indexed frame is complete. If what follows also reads without
+    # error the file is not incomplete, so the original failure was
+    # something else
+    if remainder is not None or len(last[0]) != 1:
+        raise error
+
+    # the final frame's header was cut short: keep every indexed frame
+    if leading is None:
+        return last[0], last[1], last[3]
+    return (
+        np.concatenate((leading[0], last[0])),
+        np.concatenate((leading[1], last[1])),
+        np.concatenate((leading[3], last[3])),
+    )
+
+
+def _read_complete_frames_uncompressed_xtc(
+    xtc_path: str, n_atoms: int, error: Exception
+) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Read every complete frame of an uncompressed XTC file with an incomplete final frame.
+
+    Systems of ``XTC_MAX_ATOMS_UNCOMPRESSED`` atoms or fewer (e.g. a short
+    one-bead-per-residue peptide) are written uncompressed, so every frame
+    is the same size and the number of complete frames follows from the
+    file size. mdtraj's frame index cannot be used here: it asserts that
+    the file size is a whole number of frames, so on an incomplete file it
+    raises an ``AssertionError`` (which, prior to 2.0.8, is what
+    ``SSTrajectory`` raised for these files).
+
+    Parameters
+    ----------
+    xtc_path : str
+        Path to the XTC file.
+    n_atoms : int
+        Number of atoms per frame. Must be at most
+        ``XTC_MAX_ATOMS_UNCOMPRESSED``.
+    error : Exception
+        The error ``md.load`` raised, re-raised if the failure is not
+        confined to an incomplete final frame.
+
+    Returns
+    -------
+    tuple of numpy.ndarray
+        ``(xyz, time, box)`` for the complete frames: coordinates
+        ``(n_frames, n_atoms, 3)`` in nm, times ``(n_frames,)`` in ps and
+        box vectors ``(n_frames, 3, 3)`` in nm.
+
+    Raises
+    ------
+    Exception
+        ``error``, if the file holds a whole number of frames (so it is not
+        incomplete), holds no complete frame, or a complete frame cannot be
+        read.
+    """
+    assert n_atoms <= XTC_MAX_ATOMS_UNCOMPRESSED, (
+        f"{n_atoms} atoms per frame is too many for an uncompressed XTC file"
+    )
+    frame_bytes = (
+        XTC_UNCOMPRESSED_HEADER_BYTES + XTC_UNCOMPRESSED_BYTES_PER_ATOM * n_atoms
+    )
+    n_complete, leftover_bytes = divmod(os.path.getsize(xtc_path), frame_bytes)
+    if leftover_bytes == 0 or n_complete == 0:
+        raise error
+
+    try:
+        with md.formats.XTCTrajectoryFile(xtc_path) as f:
+            xyz, time, _, box = f.read(n_frames=n_complete)
+    except RuntimeError:
+        raise error from None
+    if len(xyz) != n_complete:
+        raise error
+    return xyz, time, box
+
+
+def _load_xtc_dropping_incomplete_final_frame(
+    xtc_filename: Union[str, "os.PathLike[str]"],
+    top_filename: Union[str, "os.PathLike[str]"],
+    error: Exception,
+) -> md.Trajectory:
     """Read an XTC file whose final frame was only partly written.
 
     A trajectory that is still being written (or whose run stopped
-    mid-write) usually ends part-way through a frame. mdtraj still counts
-    that frame from its header but cannot decompress its coordinates, so
-    ``md.load`` raises and none of the complete frames can be read. This
-    reads every frame except the incomplete final one, builds the
-    trajectory exactly as ``md.load`` would (coordinates, times and box
-    vectors from the XTC file, topology from ``top_filename``), and emits a
+    mid-write) usually ends part-way through a frame, and ``md.load`` then
+    raises without returning any of the complete frames. This reads every
+    frame except the incomplete final one, builds the trajectory exactly as
+    ``md.load`` would (coordinates, times and box vectors from the XTC
+    file, topology from ``top_filename``), and emits a
     :class:`~soursop.ssexceptions.SoursopWarning` saying the final frame
     was dropped.
 
-    Only a failure in the *final* frame is tolerated. If an earlier frame
-    cannot be read, or the final frame reads without error, the file is
-    corrupt in some other way and the original error is re-raised.
+    The file can end anywhere inside its final frame, including inside the
+    frame's header, and systems small enough to be stored uncompressed
+    (``XTC_MAX_ATOMS_UNCOMPRESSED`` atoms or fewer) are handled too. Prior
+    to 2.0.8 a file that ended inside the final frame's header, or any
+    incomplete file of such a small system, still raised.
+
+    Only an incomplete *final* frame is tolerated. If an earlier frame
+    cannot be read, or the file is not incomplete, the file is corrupt in
+    some other way and the original error is re-raised.
 
     Parameters
     ----------
@@ -107,31 +291,33 @@ def _load_xtc_dropping_incomplete_final_frame(xtc_filename, top_filename, error)
     Exception
         ``error``, if the failure is not confined to the final frame.
     """
-    try:
-        with md.formats.XTCTrajectoryFile(os.fspath(xtc_filename)) as f:
-            n_counted = len(f)
-            if n_counted < 2:
-                raise error
-            xyz, time, _, box = f.read(n_frames=n_counted - 1)
-            final_frame_readable = True
-            try:
-                f.read(n_frames=1)
-            except RuntimeError:
-                final_frame_readable = False
-    except RuntimeError:
-        # an earlier frame (or the frame index itself) is unreadable
-        raise error from None
+    xtc_path = os.fspath(xtc_filename)
 
-    if final_frame_readable:
+    # the number of atoms per frame decides how the file is laid out, and
+    # is taken from the file itself rather than the topology
+    try:
+        with md.formats.XTCTrajectoryFile(xtc_path) as f:
+            first_frame_xyz = f.read(n_frames=1)[0]
+    except RuntimeError:
+        raise error from None
+    if len(first_frame_xyz) == 0:
         raise error
+    n_atoms = first_frame_xyz.shape[1]
+
+    if n_atoms <= XTC_MAX_ATOMS_UNCOMPRESSED:
+        xyz, time, box = _read_complete_frames_uncompressed_xtc(
+            xtc_path, n_atoms, error
+        )
+    else:
+        xyz, time, box = _read_complete_frames_compressed_xtc(xtc_path, error)
 
     traj = md.Trajectory(xyz, md.load_topology(os.fspath(top_filename)), time=time)
     traj.unitcell_vectors = box
 
     SSWarning(
-        f"{os.fspath(xtc_filename)}: the final frame is incomplete (the file was "
+        f"{xtc_path}: the final frame is incomplete (the file was "
         "probably still being written, or the run stopped mid-write), so it was "
-        f"dropped and the {n_counted - 1} complete frames were read.",
+        f"dropped and the {len(xyz)} complete frames were read.",
         stacklevel=4,
     )
     return traj
@@ -273,11 +459,13 @@ class SSTrajectory:
         -------------
         trajectory_filename : str
             Filename which contains the trajectory file of interest. Normally
-            this is `__traj.xtc` or `__traj.dcd`. If an XTC file ends in an
-            incomplete frame (because it is still being written, or the run
-            stopped mid-write), the complete frames are read, the final frame
-            is dropped, and a ``SoursopWarning`` says so; damage anywhere
-            else in the file still raises.
+            this is `__traj.xtc` or `__traj.dcd`. A list of files is read
+            in order and joined. If an XTC file ends in an incomplete frame
+            (because it is still being written, or the run stopped
+            mid-write), the complete frames are read, the final frame is
+            dropped, and a ``SoursopWarning`` says so. The file can end
+            anywhere inside that final frame; damage anywhere else in the
+            file still raises.
 
         pdb_filename : str
             Filename which contains the pdb file associated with the trajectory
@@ -308,7 +496,7 @@ class SSTrajectory:
             the first PDB file holds some specific reference information which
             you want to use (e.g. RMSD or Q). Default = False
 
-        debug : book
+        debug : bool
             Prints warning/help information to help debug weird stuff during
             initial  trajectory read-in. Default = False.
 
@@ -364,7 +552,7 @@ class SSTrajectory:
             Whether to test each protein chain for being split across the
             periodic boundary once it has been loaded (see
             :meth:`check_molecules_whole`). ``True`` (default) runs the
-            check and emits an ``SSWarning`` naming the chain, the residue
+            check and emits a ``SoursopWarning`` naming the chain, the residue
             pair and the frame count if a chain is split; ``'raise'`` runs
             the check and raises an ``SSException`` instead; ``False``
             skips it. The check needs a unit cell; trajectories without one
@@ -376,7 +564,7 @@ class SSTrajectory:
 
             from soursop.sstrajectory import SSTrajectory
 
-            TrajOb = SSTrajector('traj.xtc','start.pdb')
+            TrajOb = SSTrajectory('traj.xtc', 'start.pdb')
 
 
         """
@@ -768,6 +956,13 @@ class SSTrajectory:
             An already parsed trajectory object (i.e. checked for CAMPARI-
             relevant defects such as unitcell issues etc)
 
+        explicit_residue_checking : bool
+            Only used if the proteins have not been extracted yet (normally
+            they have, and exactly their atoms are used). If False, a chain
+            is taken as protein when its first residue is a valid residue
+            name; if True every residue is checked and only the valid ones
+            are kept. Default = False
+
         Returns
         ----------
         ssprotein.SSProtein
@@ -837,6 +1032,16 @@ class SSTrajectory:
         trajectory : mdtraj.Trajectory
             An already parsed trajectory object (i.e. checked for CAMPARI-
             relevant defects such as unitcell issues etc)
+
+        debug : bool
+            If True, print a message for every chain that is skipped.
+
+        explicit_residue_checking : bool
+            If False, a chain is taken as protein when its first residue is
+            a valid residue name, and every atom of the chain is kept. If
+            True every residue of every chain is checked, only the valid
+            ones are kept, and chains with no valid residue are skipped.
+            Default = False
 
         Returns
         ---------
@@ -973,6 +1178,9 @@ class SSTrajectory:
             here - importantly - uses the CAMPARITraj internal residue
             indexing, meaning that indexing begins at 0 from the first
             residue in the PDB file.
+
+        debug : bool
+            Accepted for symmetry with ``__get_proteins``; not used.
 
         Returns
         ---------
@@ -1319,7 +1527,7 @@ class SSTrajectory:
         ----------
         weights : array_like or False, optional
             Per-frame re-weighting vector forwarded to
-            :meth:`SSProtein.get_radius_of_gyration`. ``False`` (default)
+            :meth:`SSProtein.get_radius_of_gyration <soursop.ssprotein.SSProtein.get_radius_of_gyration>`. ``False`` (default)
             returns the per-frame array; if supplied the scalar
             deterministic weighted-mean :math:`R_g` is returned.
         etol : float, optional
@@ -1359,7 +1567,7 @@ class SSTrajectory:
         ----------
         weights : array_like or False, optional
             Per-frame re-weighting vector forwarded to
-            :meth:`SSProtein.get_asphericity`. ``False`` (default) returns
+            :meth:`SSProtein.get_asphericity <soursop.ssprotein.SSProtein.get_asphericity>`. ``False`` (default) returns
             the per-frame array; if supplied the scalar deterministic
             weighted-mean asphericity is returned.
         etol : float, optional
@@ -1396,7 +1604,7 @@ class SSTrajectory:
         ----------
         weights : array_like or False, optional
             Per-frame re-weighting vector forwarded to
-            :meth:`SSProtein.get_hydrodynamic_radius`. ``False`` (default)
+            :meth:`SSProtein.get_hydrodynamic_radius <soursop.ssprotein.SSProtein.get_hydrodynamic_radius>`. ``False`` (default)
             returns the per-frame array; if supplied the scalar
             deterministic weighted-mean :math:`R_h` is returned.
         etol : float, optional
@@ -1431,15 +1639,17 @@ class SSTrajectory:
     ):
         """Mean and std inter-chain distance map between two protein chains.
 
-        Returns an ``(n_res_P1, n_res_P2)`` matrix of per-pair *mean*
+        Returns an ``(n_CA_P1, n_CA_P2)`` matrix of per-pair *mean*
         inter-residue distances along with the matching per-pair standard
-        deviations. Distances are in Angstroms.
+        deviations, where ``n_CA`` is the number of CA-bearing residues of
+        each chain (``len(P.resid_with_CA)``, so caps are excluded and row
+        ``k`` is residue ``P.resid_with_CA[k]``). Distances are in Angstroms.
 
         Calling ``get_interchain_distance_map(i, i)`` produces the
         intra-chain distance map of protein ``i``. The per-pair values
         match ``self.proteinTrajectoryList[i].get_distance_map()``, but
         note that this function returns a full symmetric matrix whereas
-        :meth:`SSProtein.get_distance_map` returns an upper-triangular
+        :meth:`SSProtein.get_distance_map <soursop.ssprotein.SSProtein.get_distance_map>` returns an upper-triangular
         one (zeros below the diagonal), so compare against the upper
         triangle when using this as a sanity check.
 
@@ -1471,7 +1681,14 @@ class SSTrajectory:
         -------
         tuple of (np.ndarray, np.ndarray)
             ``(distance_map, std_map)`` each of shape
-            ``(n_res_P1, n_res_P2)``, in Angstroms.
+            ``(n_CA_P1, n_CA_P2)``, in Angstroms.
+
+        Raises
+        ------
+        SSException
+            If ``mode`` is invalid, a protein ID is not a valid index, the
+            weights fail validation, or ``periodic=True`` is requested
+            without a rectangular periodic box.
 
         Example
         -------
@@ -1659,7 +1876,7 @@ class SSTrajectory:
         Rows and columns follow ``resid_with_CA`` of each chain, so caps
         (ACE, NME, FOR, NH2, ...) and any other residue without a CA atom are
         excluded - the same convention as :meth:`get_interchain_distance_map`
-        and :meth:`SSProtein.get_contact_map`. Row ``k`` is therefore residue
+        and :meth:`SSProtein.get_contact_map <soursop.ssprotein.SSProtein.get_contact_map>`. Row ``k`` is therefore residue
         ``P.resid_with_CA[k]``, not resid ``k``. **Breaking change in
         2.0.6:** earlier versions indexed every residue by resid, caps
         included, returning an ``(n_residues, n_residues)`` matrix whose rows
@@ -1683,7 +1900,7 @@ class SSTrajectory:
             Contact distance cutoff in Angstroms. Default 5.0.
         mode : {'atom', 'ca', 'closest', 'closest-heavy', 'sidechain', 'sidechain-heavy'}, optional
             How inter-residue distance is defined (see
-            :meth:`SSProtein.get_inter_residue_atomic_distance` for full
+            :meth:`SSProtein.get_inter_residue_atomic_distance <soursop.ssprotein.SSProtein.get_inter_residue_atomic_distance>` for full
             descriptions). For ``mode='atom'`` the ``A1`` / ``A2`` atom
             names are used; for every other mode they are ignored.
             Default ``'atom'``.
@@ -1928,7 +2145,7 @@ class SSTrajectory:
         """Per-frame distance between two residues, one in each chain.
 
         Resids are interpreted as they would be inside the corresponding
-        :class:`SSProtein` (so the same R1=5 means "residue 5 of chain
+        :class:`~soursop.ssprotein.SSProtein` (so the same R1=5 means "residue 5 of chain
         ``proteinID1``" rather than a global topology index).
 
         For ``mode='atom'`` the distance is between the named atoms
@@ -1950,7 +2167,7 @@ class SSTrajectory:
             For ``mode='atom'``, the atom names. Defaults ``'CA'``.
         mode : {'atom', 'ca', 'closest', 'closest-heavy', 'sidechain', 'sidechain-heavy'}, optional
             How the distance is defined. See
-            :meth:`SSProtein.get_inter_residue_atomic_distance` for full
+            :meth:`SSProtein.get_inter_residue_atomic_distance <soursop.ssprotein.SSProtein.get_inter_residue_atomic_distance>` for full
             descriptions. Default ``'atom'``.
         periodic : bool, optional
             If True, apply the minimum-image convention using each frame's
@@ -2131,7 +2348,7 @@ def __load_trajectory(trj_filename, top_filename, **kwargs):
     ----------
     trj_filename : str
         Filename of trajectory to be loaded by SSTrajectory
-    top_filenames : str
+    top_filename : str
         Topology filename to be used for loading the trajectory
     **kwargs: dict, optional
         Key value pairs to be passed directly to SSTrajectory.
@@ -2140,6 +2357,12 @@ def __load_trajectory(trj_filename, top_filename, **kwargs):
     -------
     SSTrajectory
         Returns an SSTrajectory object for the given trajectory and topology.
+
+    Raises
+    ------
+    RuntimeError
+        If loading raises a ``ValueError`` (usually a topology that does not
+        match the trajectory); the message names both files.
     """
 
     try:

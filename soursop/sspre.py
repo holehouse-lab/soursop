@@ -330,8 +330,8 @@ class SSPRE:
         """Compute the PRE intensity ratio and gamma profile for a spin label.
 
         Places a nitroxide spin label on the ``spin_label_atom`` of
-        residue ``label_position`` and, for every residue that has a
-        cached CA atom, computes the spin-label-induced transverse
+        residue ``label_position`` and, for every CA-bearing residue
+        (``resid_with_CA``), computes the spin-label-induced transverse
         relaxation enhancement (the gamma profile) and the corresponding
         paramagnetic/diamagnetic intensity ratio (the PRE profile). By
         default the label is on CB and relaxation is assessed from the

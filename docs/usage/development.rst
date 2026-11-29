@@ -80,6 +80,9 @@ The most relevant parts of the repository are:
   * ``sspolymer.py`` - polymer-physics relations.
   * ``ssmutualinformation.py`` - mutual-information helpers.
   * ``ssexceptions.py`` - ``SSException`` and the warning helper.
+  * ``ped/`` - the ``soursop.ped`` sub-package, a client for the Protein
+    Ensemble Database (searching, entry metadata, and loading ensembles
+    as ``SSTrajectory`` objects).
   * ``data/`` - bundled data files, including ``data/cg/`` (the
     coarse-grained bead-size tables) and ``data/test_data/`` (the
     trajectories the test suite runs against).
@@ -89,6 +92,13 @@ The most relevant parts of the repository are:
     stored reference values.
 
 * ``docs/`` - the Sphinx documentation sources.
+
+* ``tox.ini`` - runs the test suite on every supported Python version
+  (see `Testing across Python versions`_).
+
+* ``demo_examples/`` - worked Jupyter notebooks (SAXS reweighting with
+  BME / COPER, and finding and analysing ensembles from the Protein
+  Ensemble Database).
 
 
 Running the tests
@@ -115,6 +125,107 @@ immediately surface any numerical drift introduced by a change. If you
 intentionally change the numerical behaviour of an observable, the
 reference pickles must be regenerated (see
 ``soursop/tests/build_reference/``).
+
+
+.. _testing-across-python-versions:
+
+Testing across Python versions
+----------------------------------------
+
+SOURSOP supports Python 3.9 to 3.14, but ``pytest`` on its own only
+tests the Python you happen to be running. `tox <https://tox.wiki/>`_
+runs the suite on each version in turn. For every version it builds a
+clean virtual environment, installs SOURSOP and whatever dependency
+versions ``pyproject.toml`` resolves to on that Python, and runs
+``pytest`` in it. That's worth doing before a release: the dependencies
+differ a lot between versions (Python 3.9 gets NumPy 2.0 and mdtraj
+1.10, Python 3.14 the newest of everything), so a change that's fine on
+one can break on another.
+
+The setup lives in ``tox.ini`` at the repository root. You'll need tox
+itself, plus an interpreter for each version you want to test:
+
+.. code-block:: bash
+
+   pip install tox        # or: uv pip install tox
+
+   # if you're missing some interpreters, uv is an easy way to get them
+   uv python install 3.9 3.10 3.11 3.12 3.13 3.14
+
+Then, from the repository root:
+
+.. code-block:: bash
+
+   # every supported version, one after another
+   tox
+
+   # the same, but with the versions running side by side (much quicker)
+   tox -p
+
+   # just one version, or a few
+   tox -e py312
+   tox -e py310,py313
+
+   # list the environments tox knows about
+   tox list
+
+Anything after ``--`` is handed to ``pytest``, so you can pick out tests
+or spread each run over several cores:
+
+.. code-block:: bash
+
+   # one test module, verbosely, on Python 3.12
+   tox -e py312 -- soursop/tests/test_sstrajectory.py -v
+
+   # every version in parallel, each using 3 cores
+   tox -p -- -n 3
+
+A few things worth knowing:
+
+* **Missing interpreters are skipped, not failed.** If you don't have a
+  Python version installed, tox reports that environment as ``SKIP``
+  and carries on with the rest.
+
+* **The first run is slow, later ones aren't.** tox has to download and
+  install NumPy, SciPy, mdtraj and friends once per version. The
+  environments are kept in ``.tox/`` and reused after that. As a guide,
+  ``tox -p -- -n 3`` takes about six minutes on a 2023 MacBook Pro once
+  the environments exist.
+
+* **The environments are big.** All six together come to about 2.4 GB.
+  If your checkout sits in a synced folder (Dropbox, iCloud, ...) put
+  them somewhere else with ``--workdir``:
+
+  .. code-block:: bash
+
+     tox --workdir /tmp/soursop-tox -p
+
+* **Environments keep the versions they were built with.** To pick up
+  newer releases of NumPy, mdtraj and so on (or to start again if an
+  environment gets into a strange state), pass ``-r`` to rebuild from
+  scratch:
+
+  .. code-block:: bash
+
+     tox -r -e py312
+
+* **You're testing your working tree.** Each environment installs
+  SOURSOP in editable mode, so the code under test is whatever is in
+  your checkout, uncommitted changes included.
+
+* **The PED tests stay offline.** As with plain ``pytest``, the tests
+  that talk to the real PED server only run if you ask for them:
+
+  .. code-block:: bash
+
+     SOURSOP_PED_LIVE=1 tox -e py312 -- soursop/tests/test_ped.py
+
+Continuous integration runs the same Python versions on Linux, macOS
+and Windows for every push and pull request
+(``.github/workflows/soursop-ci.yml``), so tox is the way to get the
+same coverage locally before you push. If you add or drop a supported
+Python version, change it in three places: the classifiers in
+``pyproject.toml``, the CI matrix, and ``env_list`` in ``tox.ini``.
 
 
 Coding and documentation conventions

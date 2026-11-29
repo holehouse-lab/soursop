@@ -9,13 +9,14 @@ Overview
 
 The module is self-contained (NumPy + SciPy only) and is adapted from the reference BME implementation of Bottaro, Bengtsen & Lindorff-Larsen with the clean array-based API used in STARLING.
 
-It exposes three user-facing pieces:
+It exposes four user-facing pieces:
 
 * :class:`~soursop.ssutils.ExperimentalObservable` — a container for one experimental data point (value, uncertainty, constraint type). This class lives in :mod:`soursop.ssutils` and is shared with the COPER reweighter (:doc:`coper`); it is re-exported from ``soursop.ssbme`` so ``from soursop.ssbme import ExperimentalObservable`` continues to work.
 * :class:`~soursop.ssbme.BME` — standard maximum-entropy reweighting.
 * :class:`~soursop.ssbme.iBME` — iterative BME, which additionally fits an unknown global scale and offset between calculated and experimental data.
+* :class:`~soursop.ssbme.BMECustom` — BME-style reweighting against a whole experimental profile, with an optional user-supplied goodness-of-fit (it takes plain arrays rather than ``ExperimentalObservable`` objects, and returns a :class:`~soursop.ssbme.BMECustomResult`).
 
-Both classes return a :class:`~soursop.ssbme.BMEResult` and share an L-curve :func:`~soursop.ssbme.theta_scan` helper for selecting the regularisation strength.
+``BME`` and ``iBME`` return a :class:`~soursop.ssbme.BMEResult` and share an L-curve :func:`~soursop.ssbme.theta_scan` helper for selecting the regularisation strength.
 
 SOURSOP also provides :doc:`COPER <coper>`, an alternative maximum-entropy reweighter that imposes a *hard* :math:`\chi^2 \le 1` constraint instead of BME's tunable penalty. The two share the same ``ExperimentalObservable`` interface; see the "COPER vs BME" comparison on the :doc:`coper` page.
 
@@ -137,7 +138,7 @@ It is the **penalty form** of Bayesian Ensemble Refinement: rather than BME's cl
 
    \mathcal{L}(w) = \text{cost}(w) \;+\; \theta\, D_{\mathrm{KL}}(w\,\|\,w^{0}),
 
-over the simplex (:math:`w_i \ge 0`, :math:`\sum_i w_i = 1`). Internally the simplex is enforced via a softmax reparameterisation (:math:`w = \mathrm{softmax}(z)`), which reduces the fit to an unconstrained minimisation in :math:`z \in \mathbb{R}^{n}` solved by SciPy's L-BFGS-B (and avoids boundary singularities in :math:`\log w`). With no ``cost_function`` it reproduces :class:`BME`'s reduced :math:`\chi^2` exactly; with a custom one it is the natural way to plug in any scalar fit metric.
+over the simplex (:math:`w_i \ge 0`, :math:`\sum_i w_i = 1`). Internally the simplex is enforced via a softmax reparameterisation (:math:`w = \mathrm{softmax}(z)`), which reduces the fit to an unconstrained minimisation in :math:`z \in \mathbb{R}^{n}` solved by SciPy's L-BFGS-B (and avoids boundary singularities in :math:`\log w`). With no ``cost_function`` it reproduces :class:`~soursop.ssbme.BME`'s reduced :math:`\chi^2` exactly; with a custom one it is the natural way to plug in any scalar fit metric.
 
 The cost function **must take the weights** — reweighting is the act of choosing them, and the cost can only be reweighting-sensitive through the weighted prediction :math:`\langle F_k \rangle = \sum_i w_i\, \mathrm{calc}[i, k]`::
 
@@ -158,7 +159,7 @@ The cost function **must take the weights** — reweighting is the act of choosi
 
 The result is a :class:`~soursop.ssbme.BMECustomResult` carrying ``cost_initial`` / ``cost_final`` in place of :math:`\chi^2`, ``phi``, the per-frame ``reweighting_factors`` :math:`r_i = w_i / w_i^{0}`, a ``predict`` for new observables, and the usual ``diagnostics`` / ``print_diagnostics``. :meth:`BMECustom.scan_theta <soursop.ssbme.BMECustom.scan_theta>` runs the same L-curve trade-off using the cost in place of :math:`\chi^2`.
 
-**Theta is not on BME's scale.** :class:`BME` minimises :math:`\tfrac12\sum_k ((\langle F_k\rangle - F_k^{\text{exp}})/\sigma_k)^2 + \theta\, D_{\mathrm{KL}}`, i.e. :math:`\tfrac{m}{2}\,\chi^2_{\text{red}} + \theta\, D_{\mathrm{KL}}`, whereas :class:`BMECustom` with the default cost minimises :math:`\chi^2_{\text{red}} + \theta\, D_{\mathrm{KL}}`. The two differ only by the constant factor :math:`m/2` on the cost, so ``BMECustom(...).fit(theta=2 * theta_bme / m)`` reproduces ``BME(...).fit(theta=theta_bme)`` exactly, and a BMECustom ``theta`` corresponds to a BME theta of :math:`m\theta/2`. The reduced form is deliberate: it keeps the penalty strength independent of the length of the experimental vector, and it means a user-supplied cost on the same scale as :math:`\chi^2_{\text{red}}` behaves identically to the default. Use :meth:`BMECustom.scan_theta <soursop.ssbme.BMECustom.scan_theta>` rather than carrying a :math:`\theta` over from a :class:`BME` fit.
+**Theta is not on BME's scale.** :class:`~soursop.ssbme.BME` minimises :math:`\tfrac12\sum_k ((\langle F_k\rangle - F_k^{\text{exp}})/\sigma_k)^2 + \theta\, D_{\mathrm{KL}}`, i.e. :math:`\tfrac{m}{2}\,\chi^2_{\text{red}} + \theta\, D_{\mathrm{KL}}`, whereas :class:`~soursop.ssbme.BMECustom` with the default cost minimises :math:`\chi^2_{\text{red}} + \theta\, D_{\mathrm{KL}}`. The two differ only by the constant factor :math:`m/2` on the cost, so ``BMECustom(...).fit(theta=2 * theta_bme / m)`` reproduces ``BME(...).fit(theta=theta_bme)`` exactly, and a BMECustom ``theta`` corresponds to a BME theta of :math:`m\theta/2`. The reduced form is deliberate: it keeps the penalty strength independent of the length of the experimental vector, and it means a user-supplied cost on the same scale as :math:`\chi^2_{\text{red}}` behaves identically to the default. Use :meth:`BMECustom.scan_theta <soursop.ssbme.BMECustom.scan_theta>` rather than carrying a :math:`\theta` over from a :class:`~soursop.ssbme.BME` fit.
 
 **Performance note.** The default :math:`\chi^2` path uses an analytic gradient; a custom ``cost_function`` triggers a finite-difference gradient (one cost evaluation per weight), so an expensive cost on a very large ensemble can be slow. Convexity (and hence a unique optimum) is guaranteed only when the cost is convex in ``w``; an arbitrary cost is optimised locally.
 
@@ -181,13 +182,14 @@ Calling ``bme.fit(auto_theta=True)`` (the default when no ``theta`` is given) pe
 Interpreting the result and common pitfalls
 ---------------------------------------------------------
 
-Every fit returns a :class:`~soursop.ssbme.BMEResult`. Inspect it before trusting the weights — ``result.print_diagnostics()`` produces a formatted report, and ``result.diagnostics()`` returns the same information as a dict with explicit ``warnings``. Key things to check:
+Every ``BME`` / ``iBME`` fit returns a :class:`~soursop.ssbme.BMEResult` (and every ``BMECustom`` fit the analogous :class:`~soursop.ssbme.BMECustomResult`). Inspect it before trusting the weights — ``result.print_diagnostics()`` produces a formatted report, and ``result.diagnostics()`` returns the same information as a dict with explicit ``warnings``. Key things to check:
 
 * **χ² actually decreased.** ``chi_squared_initial`` vs. ``chi_squared_final``. If it barely moved, the ensemble may already agree with the data, or the optimisation failed (check ``result.success``).
 * **φ is not tiny.** A very low :math:`\phi` (e.g. :math:`< 0.1`) means a handful of frames carry essentially all the weight; the "reweighted ensemble" is then statistically a few structures, not an ensemble. This usually indicates the prior ensemble does not contain conformations consistent with the data — reweighting cannot create structures that were never sampled. Prefer increasing :math:`\theta`, loosening uncertainties, or improving sampling.
 * **Two effective sample sizes.** The diagnostics report both the entropy-based :math:`N_{\text{eff}} = N\phi` (the usual BME measure) and the Rényi-2 / participation ratio :math:`1/\sum_i w_i^2`, which is more sensitive to a few dominant weights.
 * **Realistic uncertainties.** :math:`\sigma_k` must include experimental error *and* forward-model error. Uncertainties that are too tight force aggressive, low-:math:`\phi` reweighting; too loose and nothing happens.
 * **Don't validate on the fitting data.** :math:`\chi^2` against the observables used for reweighting will always improve. Assess quality by predicting *independent* observables (ideally held out from the fit) with :meth:`~soursop.ssbme.BME.predict`; the L-curve knee chooses :math:`\theta` but is not a validation.
+* **Frames with zero prior weight.** A frame whose prior weight is exactly zero keeps weight zero, so its calculated values are never used and may be non-finite (e.g. a frame for which a forward model failed). ``predict`` leaves such frames out of its average for the same reason.
 * **Garbage in, garbage out.** Reweighting only redistributes weight among conformations that were already sampled. It is not a substitute for adequate sampling (see PENGUIN in :doc:`sssampling`) or a reasonable force field.
 
 
@@ -206,6 +208,8 @@ Foundational and closely related methodology:
 * Różycki, B., Kim, Y. C. & Hummer, G. *SAXS ensemble refinement of ESCRT-III CHMP3 conformational transitions.* Structure **19**, 109–116 (2011) — EROS; origin of the global scaling parameter :math:`\theta` and the SAXS scale/offset problem that motivates iBME.
 * Bottaro, S. & Lindorff-Larsen, K. *Biophysical experiments and biomolecular simulations: A perfect match?* Science **361**, 355–360 (2018) — perspective on integrating simulation and experiment.
 
+
+.. py:module:: soursop.ssbme
 
 The ``ExperimentalObservable`` container is documented under
 :doc:`../usage/weights` (it is shared with COPER).

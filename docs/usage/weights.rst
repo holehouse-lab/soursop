@@ -155,17 +155,23 @@ SASA summaries (``get_all_SASA``, ``get_site_accessibility``,
 ``get_regional_SASA``), ``get_angle_decay``, ``get_local_collapse`` (whose
 weighted histograms are reported in effective frame counts, so uniform
 weights reproduce the unweighted counts), ``get_end_to_end_vs_rg_correlation``,
-``get_secondary_structure_DSSP`` (per-residue fractions), the dihedral mutual
+``get_secondary_structure_DSSP`` and ``get_secondary_structure_BBSEG``
+(per-residue fractions), the dihedral mutual
 information, and the ``SSTrajectory`` overall observables
 (``get_overall_radius_of_gyration`` etc.) and
 ``get_interchain_distance_map``. ``get_interchain_contact_map`` and
 ``get_interchain_distance`` do not take weights.
 
+Outside ``SSProtein`` and ``SSTrajectory``, the same contract applies to
+``ssnmr.compute_J3_HN_HA``, ``ssnmr.noe_ensemble_average``,
+``sshdx.compute_protection_factors`` and ``ssmutualinformation.calc_MI``.
+
 A small number of routines describe a *distribution*, a *per-frame*
 quantity or a *pairwise frame-vs-frame* quantity rather than a single
 ensemble average: ``get_internal_scaling(mean_vals=False)``,
-``get_local_heterogeneity``, ``get_Q(protein_average=True)`` and
-``get_secondary_structure_DSSP(return_per_frame=True)``. A single
+``get_local_heterogeneity``, ``get_Q(protein_average=True)``,
+``get_secondary_structure_DSSP(return_per_frame=True)`` and
+``get_secondary_structure_BBSEG(return_per_frame=True)``. A single
 per-frame probability vector is not well-defined for those, so they raise
 an ``SSException`` if ``weights`` is supplied (instead of silently
 returning a questionable number).

@@ -41,6 +41,8 @@ Note the six HPS-family models (``hps-urry``, ``hps-kr``, ``fb-hps``, ``kh``, ``
 
 .. autofunction:: soursop.ssdata.get_cg_bead_sigmas
 .. autofunction:: soursop.ssdata.normalize_residue_name
+.. autodata:: soursop.ssdata.CG_FORCEFIELDS
+.. autodata:: soursop.ssdata.RESIDUE_NAME_ALIASES
 
 
 sstools — general helpers
@@ -104,6 +106,8 @@ Pass ``normalize=True`` for the normalised mutual information (bounded in ``[0, 
 
 ssutils — validation and reduction helpers
 ----------------------------------------------
+
+.. py:module:: soursop.ssutils
 
 The ``weights`` validator and the deterministic weighted reducers (``validate_weights``, ``weighted_mean``, ``weighted_std``, ``weighted_rms``, ``weighted_corr``) plus the shared reweighting primitives (``ExperimentalObservable`` and friends) are documented on the :doc:`../usage/weights` page, since that is where they are explained in context.
 

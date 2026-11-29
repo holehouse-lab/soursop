@@ -69,7 +69,9 @@ PED's API description lists per-ensemble analysis files (DSSP, radius of gyratio
 Errors and network access
 ----------------------------
 
-Every request goes over HTTPS to ``https://deposition.proteinensemble.org/v1``. Failures raise :class:`~soursop.ped.PEDError`, a subclass of :class:`~soursop.ssexceptions.SSException`. Its ``status`` attribute holds the HTTP status code (e.g. ``404`` for an entry that does not exist), or ``None`` if PED could not be reached. Every function takes a ``timeout`` in seconds (default 120).
+Every request goes over HTTPS to ``https://deposition.proteinensemble.org/v1``. Failures raise :class:`~soursop.ped.PEDError`, a subclass of :class:`~soursop.ssexceptions.SSException`. Its ``status`` attribute holds the HTTP status code when PED answers with an error (e.g. ``404`` for an entry that does not exist). It is ``None`` for everything else: PED could not be reached, the connection dropped part-way through a download, or the download could not be unpacked or read. Every function takes a ``timeout`` in seconds (default 120).
+
+Downloaded files are written to a temporary file and then renamed, so an interrupted download never leaves a partial file behind for a later call to reuse.
 
 API reference
 ----------------------------

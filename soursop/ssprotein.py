@@ -139,9 +139,11 @@ class SSProtein:
 
         Parameters
         ----------
-        traj: `sstrajectory.SSTrajectory`
-            An instance of a system's trajectory populated via
-            `sstrajectory.SSTrajectory`.
+        traj: `mdtraj.Trajectory` or `sstrajectory.SSTrajectory`
+            The trajectory of one protein: an ``mdtraj.Trajectory`` holding
+            only that protein's atoms (which is what ``SSTrajectory`` passes
+            in for each chain), or an ``SSTrajectory``, whose whole
+            underlying trajectory is then treated as a single protein.
 
         debug: bool {False}
             If set to `True` the code will print out debug messages to the
@@ -1818,7 +1820,8 @@ class SSProtein:
             Per-frame weights for re-weighted averaging (e.g. T-WHAM output).
             Default ``False`` means uniform weighting. With weights the
             std-map is the weighted population standard deviation of each
-            distance, matching :meth:`SSTrajectory.get_interchain_distance_map`
+            distance, matching
+            :meth:`SSTrajectory.get_interchain_distance_map <soursop.sstrajectory.SSTrajectory.get_interchain_distance_map>`
             (prior to 2.0.6 it was returned as ``None``).
         verbose : bool, optional
             If True (default), print one status line per row of the matrix.
@@ -2222,6 +2225,13 @@ class SSProtein:
             comparison frames are not strided). Default 20.
         verbose : bool, optional
             If True (default), print one status line per starting residue.
+        weights : False or None, optional
+            Accepted only for consistency with the other analysis methods.
+            Anything other than ``False`` (default) or ``None`` raises an
+            ``SSException`` (see the note above).
+        etol : float, optional
+            Accepted for consistency with the other analysis methods; not
+            used.
 
         Returns
         -------
@@ -4220,9 +4230,12 @@ class SSProtein:
         Raises
         ------
         SSException
-            If ``mode`` or ``distance_mode`` is invalid, if the residue range
-            is out of bounds, or (``mode='kr'``) if the region holds fewer
-            than two CA-bearing residues.
+            If ``mode`` is invalid, if the residue range is out of bounds, or
+            if the region holds fewer than two CA-bearing residues. For
+            ``mode='kr'``, also if ``distance_mode`` is invalid. For
+            ``mode='nygaard'``, also if the equation gives a non-positive
+            Rg/Rh ratio in any frame, which happens for short chains or
+            short regions (it would mean a negative or divergent Rh).
 
         Example
         -------
@@ -4523,7 +4536,11 @@ class SSProtein:
         Raises
         ------
         SSException
-            If ``angle_name`` is not one of the eight allowed strings.
+            If ``angle_name`` is not one of the eight allowed strings, if
+            this is a one-bead-per-residue or two-bead (CA/CB) coarse-grained
+            chain (which has no dihedrals to compute), or if a backbone
+            dihedral is requested for a chain of two or more residues that
+            has no N/CA/C backbone.
 
         Example
         -------
@@ -7413,24 +7430,6 @@ class SSProtein:
         -------
         >>> mean, std, hist, bins = protein.get_local_collapse(window_size=8)
         >>> # plot mean vs residue index to see where the chain collapses
-
-        Returns (legacy enumeration)
-        ----------------------------
-            * [0] - list of floats (length = n)
-                  Each float reports on the mean Rg at a specific position
-                  along the sequence.
-
-            * [1] - list of floats (length = n)
-                  Each float reports on the standard deviation of the
-                  Rg distribution at a specific position along the sequence.
-
-            * [2] - list of np.ndarrays (length = n)
-                  Histogram counts  associated with the local Rg at a given
-                  position along the sequence. Basically, this is the emprical
-                  distribution that the standard devaitions and mean report on
-
-            * [3] - np.ndarray (length = n)
-                  Bin values for histogram counts returned in [2]
         """
         # validate bins (Angstroms - the local Rg is returned in Angstroms)
         if bins is None:

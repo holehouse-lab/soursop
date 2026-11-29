@@ -28,6 +28,7 @@ Most molecular-simulation analysis tools are oriented towards folded proteins (R
 * **NMR & PRE observables** - sequence-corrected random-coil chemical shifts, backbone ³J(HN, Hα) scalar couplings, and per-frame NOE distances (``ssnmr``), plus synthetic paramagnetic relaxation enhancement profiles (``sspre``) — computed by default with a coarse-grained spin-label cloud model calibrated against DEER-PREdict — for direct comparison with experiment.
 * **HDX protection factors** - per-residue Best-Vendruscolo ln(P) from heavy-atom contacts and backbone H-bonds (``sshdx``), ready for reweighting against experimental HDX data.
 * **Sampling quality** - assessment of ensemble convergence via the PENGUIN tools in ``sssampling``.
+* **Public ensembles** - search the `Protein Ensemble Database <https://proteinensemble.org>`_ and load its ensembles straight into SOURSOP (``soursop.ped``; see :doc:`modules/ped`).
 * **Ensemble reweighting** - *every* ensemble-average observable accepts an optional per-frame ``weights`` vector, applied consistently and deterministically, for re-weighted / enhanced-sampling / maximum-entropy ensembles (see :doc:`usage/weights`). Weights can be derived directly from experimental data by Bayesian Maximum Entropy / iterative BME (see :doc:`modules/bme`) or by COPER / iterative COPER (see :doc:`modules/coper`) reweighting.
 
 In addition to the pre-built analyses, SOURSOP gives easy and rapid access to **all** inter-residue and inter-atomic distances, so custom observables are straightforward to build.
@@ -61,7 +62,7 @@ Quickstart
    dmap, dstd = protein.get_distance_map()
    cmap, corder = protein.get_contact_map()
 
-See :doc:`usage/overview` for the core concepts (``SSTrajectory`` vs. ``SSProtein``, multi-chain systems) and :doc:`usage/examples` for eleven worked, end-to-end IDP analyses.
+See :doc:`usage/overview` for the core concepts (``SSTrajectory`` vs. ``SSProtein``, multi-chain systems) and :doc:`usage/examples` for twelve worked, end-to-end IDP analyses.
 
 
 Documentation map

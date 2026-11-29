@@ -103,3 +103,11 @@ Key references
 .. autofunction:: compute_Nc
 .. autofunction:: compute_Nh
 .. autofunction:: compute_protection_factors
+
+.. autodata:: DEFAULT_BETA_C
+.. autodata:: DEFAULT_BETA_H
+.. autodata:: DEFAULT_BETA_0
+.. autodata:: DEFAULT_CONTACT_CUTOFF_NM
+.. autodata:: DEFAULT_EXCLUDE_NEIGHBOURS
+.. autodata:: DEFAULT_HBOND_CUTOFF_NM
+.. autodata:: HBOND_METHODS

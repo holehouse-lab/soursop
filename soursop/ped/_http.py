@@ -12,6 +12,7 @@ API version 5.0).
 
 from __future__ import annotations
 
+import http.client
 import json
 import urllib.error
 import urllib.parse
@@ -41,9 +42,11 @@ class PEDError(SSException):
     message : str
         Human-readable description of the problem.
     status : int or None, optional
-        HTTP status code returned by PED, if the server responded at all
+        HTTP status code returned by PED, if it answered with an HTTP error
         (e.g. ``404`` for an entry or asset that does not exist). ``None``
-        when PED could not be reached.
+        for every other failure: PED could not be reached, the connection
+        dropped part-way through a download, or what was downloaded could
+        not be read.
     """
 
     def __init__(self, message: str, status: Optional[int] = None) -> None:
@@ -107,7 +110,8 @@ def _request(url: str, timeout: float) -> bytes:
     ------
     PEDError
         If PED responds with an HTTP error (``status`` is set), or cannot be
-        reached at all (``status`` is ``None``).
+        reached at all, or the connection drops before the whole response
+        has arrived (``status`` is ``None``).
     """
     request = urllib.request.Request(
         url, headers={"User-Agent": _user_agent(), "Accept": "*/*"}
@@ -124,7 +128,16 @@ def _request(url: str, timeout: float) -> bytes:
         raise PEDError(
             f"PED returned HTTP {e.code} ({e.reason}) for {url}", status=e.code
         ) from None
-    except (urllib.error.URLError, TimeoutError, OSError) as e:
+    except (
+        urllib.error.URLError,
+        TimeoutError,
+        OSError,
+        http.client.HTTPException,
+    ) as e:
+        # http.client.HTTPException is not an OSError. It covers a connection
+        # dropped part-way through the response body (IncompleteRead), which
+        # is the usual way a large ensemble download fails and which used to
+        # escape as a bare http.client error rather than a PEDError.
         reason = getattr(e, "reason", e)
         raise PEDError(
             f"Could not reach PED at {url} ({reason}). Check your internet "

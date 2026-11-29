@@ -80,12 +80,12 @@ ONE_TO_THREE = {
     ")": "FOR",
 }
 
-# Force-field specific residue names that denote a protonation state, tautomer
-# or disulfide state of one of the standard residues (AMBER HIE/HID/HIP, ASH,
-# GLH, LYN, CYX, CYM; CHARMM HSD/HSE/HSP; the NMA/NAC spellings of the NME cap).
-# These are folded onto the canonical three-letter name wherever SOURSOP needs
-# a residue *type* rather than the force-field label - notably when building the
-# one-letter sequence, which previously raised a bare KeyError on any of them.
+#: Force-field specific residue names that denote a protonation state, tautomer
+#: or disulfide state of one of the standard residues (AMBER HIE/HID/HIP, ASH,
+#: GLH, LYN, CYX, CYM; CHARMM HSD/HSE/HSP; the NMA/NAC spellings of the NME cap).
+#: These are folded onto the canonical three-letter name wherever SOURSOP needs
+#: a residue *type* rather than the force-field label - notably when building the
+#: one-letter sequence, which previously raised a bare KeyError on any of them.
 RESIDUE_NAME_ALIASES = {
     "HIE": "HIS",
     "HID": "HIS",
