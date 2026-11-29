@@ -43,6 +43,16 @@ jobs:
           conda activate test
           conda install --file anaconda_requirements.txt --channel default --channel anaconda --channel conda-forge
 
+        # The package lives in src/, so it is not importable from the repository root and has to be
+        # installed before the tests can find it. The dependencies were installed with conda above,
+        # hence --no-deps. The install is editable so that the coverage report refers to the files
+        # in src/soursop rather than to copies in site-packages.
+      - name: Install SOURSOP
+        shell: bash -l {0}
+        run: |
+          conda activate test
+          python -m pip install --no-deps -e .
+
       - name: Test with pytest
         shell: bash -l {0}
         run: |

@@ -3,7 +3,7 @@
 For every ``(name, resolution)`` entry in
 :data:`soursop.tests.build_reference.build_references.TRAJECTORIES`, this
 module loads the stored reference pickle from
-``soursop/data/test_data/<name>_<resolution>_reference.pkl`` and re-runs the
+``src/soursop/data/test_data/<name>_<resolution>_reference.pkl`` and re-runs the
 same builder used to produce it. Every leaf in the dictionary tree must match;
 any drift means an observable's numerical behaviour has changed and either the
 code change is incorrect, or the references need to be rebuilt by re-running

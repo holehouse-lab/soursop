@@ -5,7 +5,7 @@ computes every public observable on the ``SSProtein`` class that is meaningful
 for the trajectory's resolution (AA = all-atom; CG = one-bead-per-residue),
 and pickles the result to::
 
-    soursop/data/test_data/<name>_<resolution>_reference.pkl
+    src/soursop/data/test_data/<name>_<resolution>_reference.pkl
 
 The pickles are meant to be consumed by a companion regression test that
 recomputes the same observables on the same trajectory and compares each value
@@ -18,7 +18,7 @@ committed together with the code change that motivated the refresh.
 
 Usage
 -----
-    python soursop/tests/build_reference/build_references.py
+    python src/soursop/tests/build_reference/build_references.py
 
 Notes
 -----
@@ -86,7 +86,7 @@ POLYMER_SCALED_MAP_MODES = [
 
 # Trajectories for which a reference pickle should be built. Each entry must
 # specify the basename (which expands to ``<name>_<resolution>.{pdb,xtc}`` in
-# ``soursop/data/test_data/``), the resolution tag (``AA`` or ``CG``), and the
+# ``src/soursop/data/test_data/``), the resolution tag (``AA`` or ``CG``), and the
 # canonical R1/R2 residue indices used for inter-residue / regional analyses.
 TRAJECTORIES = [
     {"name": "ctl9", "resolution": "AA", "R1": 5, "R2": 45},

@@ -9,8 +9,8 @@ __pycache__/
 # C extensions
 *.so
 
-soursop/tests/test_scratchpad.ipynb
-soursop/_version.py
+src/soursop/tests/test_scratchpad.ipynb
+src/soursop/_version.py
 manuscript/
 
 # Distribution / packaging
@@ -104,6 +104,9 @@ ENV/
 
 # VS Code settings
 .vscode
+
+# Claude Code settings, worktrees and session state
+.claude/
 
 # PyCharm and Jetbrains settings
 .idea

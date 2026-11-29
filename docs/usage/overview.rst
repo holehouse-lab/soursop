@@ -181,7 +181,7 @@ SOURSOP is organised into a small number of focused modules:
   category of every warning SOURSOP emits.
 
 In addition, SOURSOP is designed to be extended via user-contributed
-plugins in ``soursop/plugins`` - see the :doc:`development` page.
+plugins in ``src/soursop/plugins`` - see the :doc:`development` page.
 
 
 Where to go next

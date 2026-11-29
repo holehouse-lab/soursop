@@ -1,8 +1,8 @@
 include LICENSE
 include MANIFEST.in
 
-graft soursop
+graft src/soursop
 global-exclude *.py[cod] __pycache__ *.so
 
-recursive-include soursop/data *
-include soursop/_version.py
+recursive-include src/soursop/data *
+include src/soursop/_version.py

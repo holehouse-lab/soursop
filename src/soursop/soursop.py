@@ -16,7 +16,7 @@ soursop module
 
 """
 
-# The package version is written by versioningit into soursop/_version.py at
+# The package version is written by versioningit into src/soursop/_version.py at
 # build time (see [tool.versioningit.write] in pyproject.toml). Fall back to the
 # installed-distribution metadata, then to "unknown", so that importing this
 # module never fails in a source checkout where _version.py has not yet been

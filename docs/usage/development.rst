@@ -3,7 +3,7 @@ Development
 
 SOURSOP was designed to be highly extendable. In particular, third
 parties (that's YOU!) are invited to contribute plugins in the
-``soursop/plugins`` directory. These can be simple stand-alone functions
+``src/soursop/plugins`` directory. These can be simple stand-alone functions
 or entire classes that implement stateless or stateful functionality.
 The bar to developing and sharing a plugin is deliberately kept as low
 as possible. If you have an analysis routine you think would be useful
@@ -53,7 +53,7 @@ Repository layout
 
 The most relevant parts of the repository are:
 
-* ``soursop/`` - the package source.
+* ``src/soursop/`` - the package source.
 
   * ``sstrajectory.py`` - the ``SSTrajectory`` class (system-level /
     multi-chain analysis and trajectory loading).
@@ -114,17 +114,17 @@ repository root:
    pytest -v
 
    # run a single module while iterating
-   pytest soursop/tests/test_sstrajectory.py -v
+   pytest src/soursop/tests/test_sstrajectory.py -v
 
    # quietly run the regression and trajectory suites
-   pytest soursop/tests/test_reference_observables.py soursop/tests/test_sstrajectory.py -q
+   pytest src/soursop/tests/test_reference_observables.py src/soursop/tests/test_sstrajectory.py -q
 
 The regression suite (``test_reference_observables.py``) recomputes
 every public observable against stored reference pickles, so it will
 immediately surface any numerical drift introduced by a change. If you
 intentionally change the numerical behaviour of an observable, the
 reference pickles must be regenerated (see
-``soursop/tests/build_reference/``).
+``src/soursop/tests/build_reference/``).
 
 
 .. _testing-across-python-versions:
@@ -175,7 +175,7 @@ or spread each run over several cores:
 .. code-block:: bash
 
    # one test module, verbosely, on Python 3.12
-   tox -e py312 -- soursop/tests/test_sstrajectory.py -v
+   tox -e py312 -- src/soursop/tests/test_sstrajectory.py -v
 
    # every version in parallel, each using 3 cores
    tox -p -- -n 3
@@ -218,7 +218,7 @@ A few things worth knowing:
 
   .. code-block:: bash
 
-     SOURSOP_PED_LIVE=1 tox -e py312 -- soursop/tests/test_ped.py
+     SOURSOP_PED_LIVE=1 tox -e py312 -- src/soursop/tests/test_ped.py
 
 Continuous integration runs the same Python versions on Linux, macOS
 and Windows for every push and pull request
@@ -253,7 +253,7 @@ General workflow for adding plugins
 ----------------------------------------
 
 1. Fork the SOURSOP repository and add your code into the
-   ``soursop/plugins`` directory.
+   ``src/soursop/plugins`` directory.
 
 2. Once your code is complete, write a set of stand-alone tests using
    PyTest. If this is challenging, please don't hesitate to reach out to
@@ -266,8 +266,8 @@ General workflow for adding plugins
 Plugin example
 ----------------------
 
-By way of example, there is a simple demo plugin in the `soursop/plugins
-<https://github.com/holehouse-lab/soursop/tree/master/soursop/plugins/>`_
+By way of example, there is a simple demo plugin in the `src/soursop/plugins
+<https://github.com/holehouse-lab/soursop/tree/master/src/soursop/plugins/>`_
 directory. To use it:
 
 .. code-block:: python

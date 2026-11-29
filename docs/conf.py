@@ -18,7 +18,7 @@
 
 import os
 import sys
-sys.path.insert(0, os.path.abspath('..'))  # Adjust the path as needed
+sys.path.insert(0, os.path.abspath(os.path.join('..', 'src')))  # the package lives in src/
 
 # -- Project information -----------------------------------------------------
 
@@ -31,7 +31,7 @@ author = 'Alex Holehouse'
 #   1. versioningit computed straight from the git tags. This works on Read the
 #      Docs (versioningit is a docs dependency) even though RTD never installs
 #      the soursop package, and it ignores any stale installed distribution.
-#   2. the versioningit-written soursop/_version.py, for built/installed trees
+#   2. the versioningit-written src/soursop/_version.py, for built/installed trees
 #      (e.g. an sdist) that have no .git directory. NOTE this file is gitignored,
 #      so it is absent on a fresh clone - hence versioningit is tried first.
 #   3. the installed package metadata.
@@ -56,7 +56,7 @@ def _get_soursop_version():
 
     # 2. versioningit-written _version.py
     try:
-        with open(os.path.join(_REPO_ROOT, "soursop", "_version.py")) as _fh:
+        with open(os.path.join(_REPO_ROOT, "src", "soursop", "_version.py")) as _fh:
             _m = re.search(r"""__version__\s*=\s*['"]([^'"]+)['"]""", _fh.read())
             if _m:
                 return _m.group(1)

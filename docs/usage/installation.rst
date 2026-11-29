@@ -251,7 +251,7 @@ or run just a single module, e.g.:
 
 .. code-block:: bash
 
-   pytest soursop/tests/test_sstrajectory.py -v
+   pytest src/soursop/tests/test_sstrajectory.py -v
 
 The full suite can take several minutes because of the regression
 tests.
