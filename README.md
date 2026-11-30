@@ -99,7 +99,7 @@ two new modules for deriving frame weights from experimental data (`ssbme`: BME 
 * **2.0.4** adds first-class SASA support for one-bead-per-residue coarse-grained models, computed against each model's own bead sizes — a breaking change, in that SASA on a coarse-grained chain now requires the force field to be named (e.g.`forcefield='mpipi-gg'`) rather than silently treating every bead as a carbon atom. 
 * **2.0.5** and **2.0.6** are correctness and documentation releases that include a slew of minor updates and corrections. 
 * **2.0.7** is a TINY update so SOURSOP can read partially written XTC files.
-* **2.0.8** (in development) adds `soursop.ped`, a client for the Protein Ensemble Database, and fixes a handful of bugs (see the changelog).
+* **2.0.8**  adds `soursop.ped`, a client for the Protein Ensemble Database, and fixes a handful of bugs (see the changelog).
 
 The full, versioned changelog is in [CHANGELOG.md](CHANGELOG.md).
 

@@ -2,7 +2,7 @@
 
 All notable changes to SOURSOP are documented in this file.
 
-## 2.0.8 (to be released)
+## 2.0.8 (November 2026)
 
 ### New features and improvements
 * New `soursop.ped` sub-package for the [Protein Ensemble Database](https://proteinensemble.org): search PED (`search`, `search_entries`), fetch entry metadata including each ensemble's chains, C-alpha-only flag and PED's own summary statistics (`get_entry`, `list_ensembles`), load an ensemble straight into an `SSTrajectory` (`load_ensemble`), download it (`download_ensemble`), fetch per-conformer weights for weighted ensembles (`get_ensemble_weights`), and access PED's own per-ensemble analyses (`get_ensemble_asset`, `download_all_data`). Uses only the standard library for HTTP (no new dependency).
